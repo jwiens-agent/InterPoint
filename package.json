@@ -1,0 +1,22 @@
+{
+  "name": "interpoint",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "test": "vitest run",
+    "e2e": "playwright test",
+    "bench": "node scripts/bench.mjs",
+    "lint": "eslint .",
+    "format": "prettier --write ."
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.55.1",
+    "eslint": "9.36.0",
+    "prettier": "3.6.2",
+    "vite": "7.1.7",
+    "vitest": "^3.2.7"
+  }
+}
