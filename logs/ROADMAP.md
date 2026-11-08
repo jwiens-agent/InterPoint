@@ -287,7 +287,7 @@ Test gate: set when the phase is approved.
 ## 6. Open questions
 
 1. **Browser-only or server-backed?** This plan stays browser-only until Phase 8. If decks must be shared between people or devices early, the server moves up to follow Phase 3.
-2. **Framework:** vanilla JS + Vite is proposed. A framework (React, Svelte) makes Phases 4–7 easier but adds weight. Decide before Phase 2.
+2. **Framework: DECIDED (2026-11-08) — vanilla JS (ES modules) + Vite, no UI framework.** Applies to all phases. Revisit only if the user asks.
 3. **Who uses it?** One presenter on one machine, or a team that shares decks? This decides how much of Phase 8 is needed.
 4. **Target browsers:** proposed latest Chrome, Edge, Firefox and Safari.
 

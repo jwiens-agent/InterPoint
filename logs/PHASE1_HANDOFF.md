@@ -101,8 +101,8 @@ All decks report 0 diagnostics, so the Diagnostics panel has not been seen with 
 
 ## 5. Open questions carried from the roadmap (§6)
 
-Decide before Phase 2:
-1. **Framework.** Vanilla JS plus Vite is in place. A framework would ease Phases 4–7 but adds weight. Recommendation: stay vanilla for now.
+Decide before Phase 2 (item 1 is settled):
+1. **Framework — DECIDED (2026-11-08): vanilla JS (ES modules) + Vite, no UI framework, for all phases.** Keep UI code as small modules with explicit state so Phases 4–7 stay manageable.
 2. **Browser-only or server-backed.** Browser-only is assumed until Phase 8.
 3. **Who uses it, and which browsers.** Only Chromium has been tested.
 
