@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { readdirSync, readFileSync } from 'node:fs';
+import { PNG } from 'pngjs';
 
 const decks = readdirSync('corpus').filter((n) => /\.(pptx|ppsx|potx)$/.test(n));
 const baseline = Object.fromEntries(JSON.parse(readFileSync('logs/baseline.json', 'utf8')).map((r) => [r.file, r.slides]));
@@ -101,4 +102,39 @@ test('large deck conversion does not freeze the page', async ({ page }) => {
   expect(gap.busy).toBeLessThan(1000);
   // Displaying inline data-URI HTML is heavy (known; fixed by mediaUrl blobs in Phase 3, risk R6).
   expect(gap.show).toBeLessThan(3000);
+});
+
+test('advancing past the last slide stays on it (no black screen); prev still works', async ({ page }) => {
+  await load(page, 'corpus/text.pptx');
+  await page.click('#last');
+  const { n } = await pos(page);
+  await expect(counter(page)).toHaveText(`Slide ${n} of ${n}`);
+  const shot = async () => {
+    await page.waitForTimeout(400);
+    return page.locator('#viewer').screenshot();
+  };
+  // "blank" = the black end-of-show overlay: >=99% of pixels near-black (a faint edge line can remain).
+  // A merely plain slide (e.g. white) must not count.
+  const blank = (png) => {
+    const { data, width, height } = PNG.sync.read(png);
+    let off = 0;
+    for (let i = 0; i < data.length; i += 4) if (data[i] > 8 || data[i + 1] > 8 || data[i + 2] > 8) off++;
+    return off / (width * height) < 0.01;
+  };
+  // Next first plays the last slide's remaining animation steps; settle those, then go past the end.
+  const steps = await page.evaluate(() => window.interpoint.viewer.state.steps);
+  for (let k = 0; k <= steps; k++) {
+    await page.click('#next');
+    await page.waitForTimeout(300);
+  }
+  const lastShot = await shot();
+  expect(blank(lastShot)).toBe(false);
+  for (let k = 0; k < 4; k++) await page.click('#next'); // past the end, repeatedly
+  const after = await shot();
+  expect(blank(after)).toBe(false);
+  expect(after.equals(lastShot)).toBe(true);
+  await expect(counter(page)).toHaveText(`Slide ${n} of ${n}`);
+  await page.click('#prev');
+  await expect(counter(page)).toHaveText(`Slide ${n - 1} of ${n}`);
+  expect(blank(await shot())).toBe(false);
 });

@@ -1,4 +1,6 @@
-import { convertInWorker } from './convertClient.js';
+import { convertInWorker, renderInWorker } from './convertClient.js';
+import { assembleDeck, toSlideRecords } from './assembler.js';
+import { PLAYER_SOURCE } from '../vendor/PPTX2HTML/src/generated/player-source.js';
 import { checkFile } from './validate.js';
 import { createViewer } from './viewer.js';
 
@@ -28,8 +30,10 @@ function showDiagnostics(list) {
   $('diagSummary').textContent = `Diagnostics (${list.length})`;
 }
 
+// ?legacy renders with the library's own convert() page: the Phase 1 reference output.
+const LEGACY = new URLSearchParams(location.search).has('legacy');
 let loadToken = 0;
-async function openFile(file) {
+async function openFile(file, { legacy = LEGACY } = {}) {
   const token = ++loadToken;
   const err = await checkFile(file);
   if (err) {
@@ -38,14 +42,18 @@ async function openFile(file) {
   }
   stage.classList.add('busy');
   setStatus(`Converting ${file.name}…`);
-  const r = await convertInWorker(await file.arrayBuffer());
+  const bytes = await file.arrayBuffer();
+  const r = legacy ? await convertInWorker(bytes) : await renderInWorker(bytes);
   if (token !== loadToken) return;
   stage.classList.remove('busy');
   if (!r.ok) {
     setStatus(`Could not convert "${file.name}": ${r.error}`, true);
     return;
   }
-  viewer.show(r.html);
+  const html = legacy
+    ? r.html
+    : assembleDeck({ ...toSlideRecords(r), playerSource: PLAYER_SOURCE, title: r.title || file.name });
+  viewer.show(html);
   stage.classList.add('loaded');
   setEnabled(true);
   $('counter').textContent = `Slide 1 of ${r.slideCount ?? '?'}`;

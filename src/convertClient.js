@@ -21,10 +21,13 @@ function get() {
   return worker;
 }
 
-export function convertInWorker(bytes, options = { mode: 'deck' }) {
+export function convertInWorker(bytes, options = { mode: 'deck' }, kind = 'convert') {
   return new Promise((resolve) => {
     const id = ++seq;
     pending.set(id, resolve);
-    get().postMessage({ id, bytes, options }, [bytes]);
+    get().postMessage({ id, kind, bytes, options }, [bytes]);
   });
 }
+
+/** Phase 2 path: slide HTML + css + player data (assemble with src/assembler.js). */
+export const renderInWorker = (bytes, options = {}) => convertInWorker(bytes, options, 'render');

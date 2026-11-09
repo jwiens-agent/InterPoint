@@ -1,10 +1,25 @@
-// Runs PPTX2HTML convert() off the UI thread (convert is synchronous).
-import { convert } from '../vendor/PPTX2HTML/src/index.js';
+// Runs PPTX2HTML off the UI thread (conversion is synchronous).
+//   kind 'convert' -> the library's finished page (Phase 1 path, kept as the reference output)
+//   kind 'render'  -> slides + css + player data, for our own deck assembler (Phase 2)
+import { convert, loadPresentation, renderSlides } from '../vendor/PPTX2HTML/src/index.js';
 
-self.onmessage = ({ data: { id, bytes, options } }) => {
+self.onmessage = ({ data: { id, kind = 'convert', bytes, options } }) => {
   const t0 = performance.now();
   try {
-    const { html, presentation, diagnostics } = convert(new Uint8Array(bytes), options);
+    const u8 = new Uint8Array(bytes);
+    if (kind === 'render') {
+      const pres = loadPresentation(u8, options);
+      const { slides, css, data } = renderSlides(pres, options);
+      self.postMessage({
+        id, ok: true, slides, css, data,
+        title: pres.props?.title || '',
+        diagnostics: pres.diagnostics.list(),
+        slideCount: pres.slides.length,
+        ms: performance.now() - t0,
+      });
+      return;
+    }
+    const { html, presentation, diagnostics } = convert(u8, options);
     self.postMessage({
       id, ok: true, html, diagnostics,
       slideCount: presentation.slides?.length ?? null,
