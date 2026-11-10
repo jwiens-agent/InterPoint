@@ -26,3 +26,14 @@ describe('injectBridge', () => {
     expect(injectBridge('<p>x</p>')).toContain('<script>');
   });
 });
+
+describe('injectBridge token', () => {
+  it('stamps the bridge with the deck token, safely quoted', () => {
+    const out = injectBridge('<body></body>', 'abc-123');
+    expect(out).toContain('var TOKEN="abc-123";');
+    expect(out).toContain("token:TOKEN");
+  });
+  it('different decks get different tokens in their bridges', () => {
+    expect(injectBridge('<body></body>', 'a')).not.toBe(injectBridge('<body></body>', 'b'));
+  });
+});

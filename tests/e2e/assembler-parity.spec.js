@@ -43,7 +43,7 @@ async function capture(page, url, file, skip) {
   await expect.poll(() => page.evaluate(() => !!window.interpoint.viewer.state)).toBe(true);
   // the player's own slide count (hidden slides excluded), not the pre-bridge placeholder
   const n = await page.evaluate(() => window.interpoint.viewer.state.total);
-  await page.addStyleTag({ content: 'header,details{display:none!important}' }); // stage only
+  await page.addStyleTag({ content: 'header,details,#sidebar{display:none!important}' }); // stage only
   const shots = new Array(n).fill(null);
   for (let i = 0; i < n; i++) {
     if (skip.has(i)) continue;

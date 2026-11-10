@@ -1,0 +1,89 @@
+// Phase 2: speaker-notes panel and #slide-N deep links.
+import { test, expect } from '@playwright/test';
+import { readFileSync, readdirSync } from 'node:fs';
+import { loadPresentation, renderSlides } from '../../vendor/PPTX2HTML/src/index.js';
+
+const counter = (page) => page.locator('#counter');
+async function open(page, url, file) {
+  await page.goto(url);
+  await page.setInputFiles('#file', file);
+  await expect(page.locator('#status')).toContainText('converted in', { timeout: 120000 });
+}
+const notesOf = (file) =>
+  renderSlides(loadPresentation(new Uint8Array(readFileSync(file)), {}), {}).data.slides.filter((s) => !s.hidden).map((s) => s.notes || '');
+
+const withNotes = readdirSync('corpus').find((f) => notesOf(`corpus/${f}`).some(Boolean) && f.endsWith('.pptx'));
+
+test.describe('speaker notes', () => {
+  test.skip(!withNotes, 'no corpus deck has speaker notes');
+
+  test('panel shows the notes of the current slide, and a placeholder when empty', async ({ page }) => {
+    const file = `corpus/${withNotes}`;
+    const expected = notesOf(file);
+    await open(page, '/', file);
+    await expect(page.locator('#notesBox')).toBeVisible();
+    await page.locator('#notesBox summary').click();
+    await expect(page.locator('#next')).toBeEnabled(); // enabled once the deck reports in
+    expect(expected.some((n) => !n)).toBe(true); // corpus covers the empty case too
+    for (let i = 0; i < expected.length; i++) {
+      await page.evaluate((index) => window.interpoint.viewer.cmd('goto', { index }), i);
+      await expect(counter(page)).toHaveText(`Slide ${i + 1} of ${expected.length}`);
+      if (expected[i]) await expect(page.locator('#notes')).toHaveText(expected[i]);
+      else await expect(page.locator('#notes')).toHaveText('No notes for this slide.');
+    }
+  });
+});
+
+test('a deck without notes shows the placeholder', async ({ page }) => {
+  await open(page, '/', 'corpus/text.pptx');
+  await page.locator('#notesBox summary').click();
+  await expect(page.locator('#notes')).toHaveText('No notes for this slide.');
+});
+
+test.describe('deep links', () => {
+  test('the URL hash follows navigation', async ({ page }) => {
+    await open(page, '/', 'corpus/text.pptx');
+    await expect.poll(() => page.evaluate(() => location.hash)).toBe('#slide-1');
+    await page.click('#next');
+    await expect(counter(page)).toHaveText('Slide 2 of 8');
+    await expect.poll(() => page.evaluate(() => location.hash)).toBe('#slide-2');
+    await page.click('#last');
+    await expect.poll(() => page.evaluate(() => location.hash)).toBe('#slide-8');
+  });
+
+  test('a #slide-N link opens that slide once the deck is loaded', async ({ page }) => {
+    await open(page, '/#slide-3', 'corpus/text.pptx');
+    await expect(counter(page)).toHaveText('Slide 3 of 8');
+    await expect.poll(() => page.evaluate(() => location.hash)).toBe('#slide-3');
+  });
+
+  test('changing the hash navigates (back/forward, manual edit)', async ({ page }) => {
+    await open(page, '/', 'corpus/text.pptx');
+    await page.evaluate(() => (location.hash = '#slide-5'));
+    await expect(counter(page)).toHaveText('Slide 5 of 8');
+    await page.evaluate(() => (location.hash = '#slide-2'));
+    await expect(counter(page)).toHaveText('Slide 2 of 8');
+  });
+
+  test('an out-of-range or invalid hash is ignored', async ({ page }) => {
+    for (const h of ['#slide-99', '#slide-0', '#nonsense']) {
+      await open(page, `/${h}`, 'corpus/text.pptx');
+      await expect(counter(page)).toHaveText('Slide 1 of 8');
+    }
+  });
+
+  test('a deck that replaces another starts at slide 1, ignoring the old position', async ({ page }) => {
+    await open(page, '/#slide-3', 'corpus/text.pptx');
+    await expect(counter(page)).toHaveText('Slide 3 of 8');
+    await page.setInputFiles('#file', 'corpus/sample.pptx');
+    await expect(page.locator('#status')).toContainText('sample.pptx');
+    await expect(counter(page)).toHaveText('Slide 1 of 19');
+    await expect.poll(() => page.evaluate(() => location.hash)).toBe('#slide-1');
+  });
+
+  test('the counter total excludes hidden slides from the start (no 18 -> 17 flicker)', async ({ page }) => {
+    await open(page, '/', 'corpus/objects.pptx'); // 18 slides, 1 hidden
+    await expect(counter(page)).toHaveText('Slide 1 of 17');
+  });
+});
+

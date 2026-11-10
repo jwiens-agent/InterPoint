@@ -138,3 +138,20 @@ test('advancing past the last slide stays on it (no black screen); prev still wo
   await expect(counter(page)).toHaveText(`Slide ${n - 1} of ${n}`);
   expect(blank(await shot())).toBe(false);
 });
+
+test('state messages from another deck (wrong token) are ignored', async ({ page }) => {
+  await load(page, 'corpus/text.pptx');
+  await expect(counter(page)).toHaveText('Slide 1 of 8');
+  // forge a report that looks like it comes from the iframe but carries a stale token
+  await page.evaluate(() => {
+    const frame = document.getElementById('viewer');
+    window.dispatchEvent(
+      new MessageEvent('message', { source: frame.contentWindow, data: { interpoint: 'state', token: 'stale', state: { index: 5, total: 99, slide: 5, step: 0, steps: 0, running: false } } }),
+    );
+  });
+  await page.waitForTimeout(200);
+  await expect(counter(page)).toHaveText('Slide 1 of 8');
+  // real navigation still works
+  await page.click('#next');
+  await expect(counter(page)).toHaveText('Slide 2 of 8');
+});

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>InterPoint — Presenter</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;font:14px system-ui,sans-serif;background:#1b1b1f;color:#eee;display:flex;flex-direction:column;height:100vh}
+  header{display:flex;gap:.5rem;align-items:center;padding:.5rem .75rem;background:#26262c;flex-wrap:wrap}
+  header h1{font-size:1rem;margin:0 1rem 0 0}
+  button{background:#3a3a44;color:#eee;border:0;border-radius:4px;padding:.4rem .8rem;cursor:pointer;font:inherit}
+  button:disabled{opacity:.4;cursor:default}
+  #counter{min-width:8rem;text-align:center}
+  .spacer{margin-left:auto}
+  #timer{font:600 1.4rem ui-monospace,Consolas,monospace;min-width:5.5rem;text-align:right}
+  #timer.paused{opacity:.5}
+  main{flex:1;display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:12px;padding:12px;min-height:0}
+  @media (max-width:800px){main{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) minmax(0,1fr)}}
+  #slide{position:relative;background:#000;min-height:0;display:flex;align-items:center;justify-content:center;overflow:hidden}
+  #slideBox{position:relative;background:#fff}
+  #slideBox iframe{position:absolute;left:0;top:0;border:0;pointer-events:none;transform-origin:0 0}
+  #notesPane{background:#26262c;padding:12px 16px;overflow:auto;min-height:0}
+  #notes{white-space:pre-wrap;margin:0;font:1.35rem/1.45 system-ui,sans-serif}
+  #notes.empty{opacity:.5;font-style:italic;font-size:1rem}
+  #message{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;color:#9a9aa6;padding:1rem}
+  #message[hidden]{display:none}
+  #title{opacity:.8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:30vw}
+</style>
+</head>
+<body>
+  <header>
+    <h1>Presenter</h1>
+    <span id="title"></span>
+    <button id="p-first" disabled aria-label="First slide">⏮</button>
+    <button id="p-prev" disabled>◀ Prev</button>
+    <span id="counter" aria-live="polite">—</span>
+    <button id="p-next" disabled>Next ▶</button>
+    <button id="p-last" disabled aria-label="Last slide">⏭</button>
+    <span class="spacer"></span>
+    <span id="timer" role="timer" aria-label="Elapsed time">00:00</span>
+    <button id="p-pause">Pause</button>
+    <button id="p-reset">Reset</button>
+  </header>
+  <main>
+    <section id="slide" aria-label="Current slide">
+      <div id="slideBox" hidden></div>
+      <div id="message">Waiting for the InterPoint window…<br>Open a deck there, then use “Presenter”.</div>
+    </section>
+    <section id="notesPane" aria-label="Speaker notes"><pre id="notes" class="empty">No notes for this slide.</pre></section>
+  </main>
+  <script type="module" src="/src/presenter.js"></script>
+</body>
+</html>

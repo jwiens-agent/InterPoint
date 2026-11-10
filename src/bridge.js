@@ -1,7 +1,8 @@
 // The viewer iframe is sandboxed WITHOUT allow-same-origin, so the parent cannot touch
 // window.pptxPlayer directly. This script is injected into the converted document and
 // relays commands/state over postMessage.
-const BRIDGE = `(function(){
+const bridgeSource = (token) => `(function(){
+  var TOKEN=${JSON.stringify(token)};
   // The player starts on DOMContentLoaded (after this script runs), so patch it the first time it exists.
   // Running past the last slide must not black out the stage: the player's end() toggles a black
   // overlay that toolbar commands cannot dismiss. Stay on the last slide instead.
@@ -13,13 +14,13 @@ const BRIDGE = `(function(){
   function snap(){
     var pl=p(); if(!pl) return null;
     var o=pl.order(), s=pl.state();
-    return {index:Math.max(0,o.indexOf(s.slide)), total:o.length, slide:s.slide, step:s.step, steps:s.steps, running:s.running};
+    return {index:Math.max(0,o.indexOf(s.slide)), total:o.length, slide:s.slide, step:s.step, steps:s.steps, running:s.running, transition:s.transition};
   }
   var last='';
   function push(){
     var s=snap(); if(!s) return;
     var j=JSON.stringify(s); if(j===last) return; last=j;
-    parent.postMessage({interpoint:'state',state:s},'*');
+    parent.postMessage({interpoint:'state',token:TOKEN,state:s},'*');
   }
   addEventListener('message',function(e){
     if(e.source!==parent) return;
@@ -38,8 +39,9 @@ const BRIDGE = `(function(){
   addEventListener('load',function(){push();});
 })();`;
 
-export function injectBridge(html) {
-  const tag = `<script>${BRIDGE}</script>`;
+/** Inject the bridge. `token` identifies this deck; the viewer drops messages carrying any other token. */
+export function injectBridge(html, token) {
+  const tag = `<script>${bridgeSource(token)}</script>`;
   const i = html.lastIndexOf('</body>');
   return i < 0 ? html + tag : html.slice(0, i) + tag + html.slice(i);
 }
