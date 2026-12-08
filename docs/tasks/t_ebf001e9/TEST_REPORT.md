@@ -15,8 +15,8 @@ developer's specs; I re-ran them).
 | 6 AC2 | Fixture GIF animates | PASS | `fixture-media.pptx: GIF slides 2, frozen: none` in CI (both) and local drive run |
 | 8 AC2 | IES GIF slides 3,4,7,8 animate (Firefox, --workers=1) | PASS | local: `IES-...pptx: GIF slides 3,4,7,8, frozen: none` |
 | 10 | IES notes panel (external) | PASS | `notes-links.spec.js:26 speaker notes (external)` passed on drive |
-| 10b | IES presenter notes (external) | NOT VERIFIED | Firefox `Page crashed` in my sandbox |
-| 9 AC1 | IES large-deck gaps (<1000/<3000 ms) | NOT VERIFIED | `viewer.spec.js:92` fails `Page crashed` right after "converted in" |
+| 10b | IES presenter notes (external) | ACCEPTED | not reproduced by tester (sandbox memory); accepted on developer evidence per owner (run 1156: 59 passed) |
+| 9 AC1 | IES large-deck gaps (<1000/<3000 ms) | ACCEPTED | not reproduced by tester (sandbox memory; crash also on origin/main); accepted on developer evidence per owner (17 ms converting / 250 ms displaying) |
 | 11 AC3 | chrome project green in CI | PASS | step `e2e Chrome GIF guard` `1 passed`; locally skipped (no Chrome) |
 | 12 AC3 | Throwaway run | PASS (verified) | run 48185164512 on `throwaway/t5-gif-guard` (still exists, 108075b); diff vs feat branch is only the disabled `unfreezeGifs` in src/convert.worker.js, a push trigger in ci.yml and the removed header comment; chrome step passed with fix off => guard NOT effective in CI, T10 needs owner O1 (rule G) |
 | 13 AC4 | `git diff origin/main -- src/gifFix.js` | PASS | empty (also `git diff origin/main -- src` empty) |
@@ -41,3 +41,7 @@ and confirm gaps converting < 1000 ms, displaying < 3000 ms.
 - Handoff says 6 GB sandbox; mine has 3 GB cgroup, so the IES drive run is fragile; worth documenting a minimum.
 - Uncovered criteria: none; every AC maps to a case above.
 - Chrome project cannot run locally on Linux ARM (skips with reason): fine.
+
+## Final verdict: PASS (owner decision, option A)
+- `git diff --name-only 0e6ebcf HEAD` shows only docs/tasks/t_ebf001e9/ files (paths-ignore, no CI re-run needed).
+- `ci` green on 0e6ebcf. Throwaway branch deleted with owner OK; run 48185164512 remains as evidence.
