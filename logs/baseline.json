@@ -5,7 +5,7 @@
     "inputKB": 85.1,
     "slides": 54,
     "outputKB": 204.4,
-    "ms": 23,
+    "ms": 25,
     "diagnostics": 0
   },
   {
@@ -18,12 +18,21 @@
     "diagnostics": 0
   },
   {
+    "file": "fixture-media.pptx",
+    "source": "corpus",
+    "inputKB": 21.7,
+    "slides": 6,
+    "outputKB": 73.7,
+    "ms": 2,
+    "diagnostics": 3
+  },
+  {
     "file": "objects.pptx",
     "source": "corpus",
     "inputKB": 51.7,
     "slides": 18,
     "outputKB": 264.3,
-    "ms": 17,
+    "ms": 19,
     "diagnostics": 0
   },
   {
@@ -32,7 +41,7 @@
     "inputKB": 237.3,
     "slides": 19,
     "outputKB": 513.8,
-    "ms": 16,
+    "ms": 17,
     "diagnostics": 0
   },
   {
@@ -41,7 +50,7 @@
     "inputKB": 25.1,
     "slides": 8,
     "outputKB": 165.6,
-    "ms": 7,
+    "ms": 6,
     "diagnostics": 0
   },
   {
@@ -50,7 +59,7 @@
     "inputKB": 82944.9,
     "slides": 16,
     "outputKB": 114357,
-    "ms": 123,
+    "ms": 115,
     "diagnostics": 0
   }
 ]
