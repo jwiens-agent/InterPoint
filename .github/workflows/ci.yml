@@ -17,7 +17,7 @@ permissions:
 
 jobs:
   ci:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04 # ubuntu-latest is 26.04, which Playwright 1.55.1 does not support
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
