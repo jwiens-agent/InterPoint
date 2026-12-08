@@ -12,6 +12,7 @@
     "e2e:firefox": "playwright test --project=firefox",
     "e2e:chromium": "playwright test --project=chromium",
     "bench": "node scripts/bench.mjs",
+    "fixtures": "node scripts/make-fixtures.mjs",
     "lint": "eslint .",
     "format": "prettier --write ."
   },
