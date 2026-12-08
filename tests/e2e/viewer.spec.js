@@ -1,9 +1,13 @@
 import { test, expect } from '@playwright/test';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { PNG } from 'pngjs';
+import { loadPresentation, renderSlides } from '../../vendor/PPTX2HTML/src/index.js';
+import { allDecks, externalDecks, sizeOf, skipReason } from '../support/testData.js';
 
-const decks = readdirSync('corpus').filter((n) => /\.(pptx|ppsx|potx)$/.test(n));
-const baseline = Object.fromEntries(JSON.parse(readFileSync('logs/baseline.json', 'utf8')).map((r) => [r.file, r.slides]));
+const decks = allDecks();
+// Slide count the player must show: non-hidden slides, computed by the library in Node (PLAN D8).
+const visibleSlides = (path) =>
+  renderSlides(loadPresentation(new Uint8Array(readFileSync(path)), {}), {}).data.slides.filter((s) => !s.hidden).length;
 const counter = (page) => page.locator('#counter');
 const pos = async (page) => {
   const m = (await counter(page).textContent()).match(/Slide (\d+) of (\d+)/);
@@ -16,13 +20,13 @@ async function load(page, file) {
   await expect(page.locator('#status')).toContainText('converted in', { timeout: 120000 });
 }
 
-for (const f of decks) {
-  test(`import + navigate ${f}`, async ({ page }) => {
-    await load(page, `corpus/${f}`);
+for (const deck of decks) {
+  test(`import + navigate ${deck.name}${deck.external ? ' (external)' : ''}`, async ({ page }) => {
+    await load(page, deck.path);
     await expect(counter(page)).toHaveText(/Slide 1 of \d+/);
     const { n } = await pos(page);
     expect(n).toBeGreaterThan(0);
-    if (baseline[f]) expect(n).toBeLessThanOrEqual(baseline[f]);
+    expect(n).toBe(visibleSlides(deck.path));
 
     // forward to the last slide (animation steps may need several clicks per slide)
     for (let k = 0; k < 600 && (await pos(page)).i < n; k++) {
@@ -41,6 +45,13 @@ for (const f of decks) {
       await page.waitForTimeout(60);
     }
     expect((await pos(page)).i).toBe(1);
+  });
+}
+
+// Only registered when there is no external folder: shows up as skipped, with the reason.
+if (!externalDecks().length) {
+  test('import + navigate external decks (INTERPOINT_TEST_DATA)', async () => {
+    test.skip(true, skipReason() || 'no deck in INTERPOINT_TEST_DATA');
   });
 }
 
@@ -79,7 +90,10 @@ test('invalid files show an error and the app keeps working', async ({ page }) =
 });
 
 test('large deck conversion does not freeze the page', async ({ page }) => {
-  const big = decks.map((d) => [d, readFileSync(`corpus/${d}`).length]).sort((a, b) => b[1] - a[1])[0][0];
+  // Largest deck overall (corpus + INTERPOINT_TEST_DATA); the 82 MB IES deck when the variable is set.
+  const bigDeck = [...decks].sort((a, b) => sizeOf(b) - sizeOf(a))[0];
+  const big = bigDeck.name;
+  console.log(`large deck: ${big} (${(sizeOf(bigDeck) / 1048576).toFixed(1)} MB, ${bigDeck.external ? 'external' : 'corpus'})`);
   await page.goto('/');
   await page.evaluate(() => {
     window.__gap = { busy: 0, show: 0 };
@@ -92,7 +106,7 @@ test('large deck conversion does not freeze the page', async ({ page }) => {
     };
     requestAnimationFrame(tick);
   });
-  await page.setInputFiles('#file', `corpus/${big}`);
+  await page.setInputFiles('#file', bigDeck.path);
   await expect(page.locator('#busy')).toBeVisible();
   await expect(page.locator('#status')).toContainText('converted in', { timeout: 120000 });
   await page.waitForTimeout(3000); // let the iframe finish parsing

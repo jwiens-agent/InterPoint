@@ -1,6 +1,7 @@
 // Phase 2: speaker-notes panel and #slide-N deep links.
 import { test, expect } from '@playwright/test';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
+import { allDecks, skipReason } from '../support/testData.js';
 import { loadPresentation, renderSlides } from '../../vendor/PPTX2HTML/src/index.js';
 
 const counter = (page) => page.locator('#counter');
@@ -12,19 +13,19 @@ async function open(page, url, file) {
 const notesOf = (file) =>
   renderSlides(loadPresentation(new Uint8Array(readFileSync(file)), {}), {}).data.slides.filter((s) => !s.hidden).map((s) => s.notes || '');
 
-const withNotes = readdirSync('corpus').find((f) => notesOf(`corpus/${f}`).some(Boolean) && f.endsWith('.pptx'));
+const withNotes = allDecks().find((d) => d.path.endsWith('.pptx') && notesOf(d.path).some(Boolean))?.path;
 
 test.describe('speaker notes', () => {
-  test.skip(!withNotes, 'no corpus deck has speaker notes');
+  test.skip(!withNotes, `no deck has speaker notes. ${skipReason()}`);
 
   test('panel shows the notes of the current slide, and a placeholder when empty', async ({ page }) => {
-    const file = `corpus/${withNotes}`;
+    const file = withNotes;
     const expected = notesOf(file);
     await open(page, '/', file);
     await expect(page.locator('#notesBox')).toBeVisible();
     await page.locator('#notesBox summary').click();
     await expect(page.locator('#next')).toBeEnabled(); // enabled once the deck reports in
-    expect(expected.some((n) => !n)).toBe(true); // corpus covers the empty case too
+    expect(expected.some((n) => !n)).toBe(true); // the deck covers the empty case too
     for (let i = 0; i < expected.length; i++) {
       await page.evaluate((index) => window.interpoint.viewer.cmd('goto', { index }), i);
       await expect(counter(page)).toHaveText(`Slide ${i + 1} of ${expected.length}`);

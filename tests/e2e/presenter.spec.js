@@ -1,6 +1,7 @@
 // Phase 2: presenter window (current slide, notes, timer), synced both ways with the main window.
 import { test, expect } from '@playwright/test';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
+import { allDecks, skipReason } from '../support/testData.js';
 import { PNG } from 'pngjs';
 import { loadPresentation, renderSlides } from '../../vendor/PPTX2HTML/src/index.js';
 
@@ -98,10 +99,10 @@ test('a thumbnail click in the main window moves the presenter too', async ({ pa
 });
 
 test.describe('speaker notes in the presenter', () => {
-  const withNotes = readdirSync('corpus').find((f) => f.endsWith('.pptx') && notesOf(`corpus/${f}`).some(Boolean));
-  test.skip(!withNotes, 'no corpus deck has speaker notes');
+  const withNotes = allDecks().find((d) => d.path.endsWith('.pptx') && notesOf(d.path).some(Boolean))?.path;
+  test.skip(!withNotes, `no deck has speaker notes. ${skipReason()}`);
   test('notes follow the slide', async ({ page }) => {
-    const file = `corpus/${withNotes}`;
+    const file = withNotes;
     const expected = notesOf(file);
     await openMain(page, file);
     const p = await openPresenter(page);
