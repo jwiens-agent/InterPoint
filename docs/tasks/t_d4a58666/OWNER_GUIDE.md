@@ -23,7 +23,7 @@ One test was wrong rather than the app: "state messages from another deck" built
 
 ## Manual checks
 
-1. Open `.github/workflows/ci.yml`: one job `ci`, `ubuntu-latest`, `timeout-minutes: 10`, triggers `pull_request` (main) and `workflow_dispatch`, `paths-ignore` for `*.md` and `docs/**`, `concurrency` that cancels older runs, `permissions: contents: read`.
+1. Open `.github/workflows/ci.yml`: one job `ci`, `ubuntu-24.04` (not `ubuntu-latest`: latest is now Ubuntu 26.04 and Playwright 1.55.1 does not support it; revisit after T2), `timeout-minutes: 10`, triggers `pull_request` (main) and `workflow_dispatch`, `paths-ignore` for `*.md` and `docs/**`, `concurrency` that cancels older runs, `permissions: contents: read`.
 2. On the PR's Actions run: the job `ci` is green; the steps lint, unit, build, `e2e Firefox`, `e2e Chromium` are all listed. The "Browser versions" step prints the browser versions.
 3. Re-run the job: the step "Cache Playwright browsers" says "Cache restored" and "Install browsers (cache miss)" is skipped.
 4. Locally, `npm run e2e:firefox` ends with `44 passed` and `3 skipped`.
