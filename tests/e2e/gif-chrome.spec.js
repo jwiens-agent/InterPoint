@@ -3,6 +3,12 @@
 // fill inside the sandboxed iframe; Firefox and Playwright's bundled Chromium do not, so only real
 // Chrome can catch a regression. Skips with a printed reason when Chrome is not installed.
 // Decks: every deck with a GIF on a visible slide (the committed fixture, plus external decks).
+//
+// MEASURED (PLAN T5, throwaway branch throwaway/t5-gif-guard, CI run 48185164512): with unfreezeGifs
+// disabled, this guard still PASSED on the fixture deck in CI's Google Chrome (headless, ubuntu-latest).
+// So the fixture GIF does not reproduce the freeze there: the guard is NOT effective in CI, and
+// PLAN rule G applies (a task that changes the GIF markup needs the owner's checklist O1 in real Chrome).
+// See docs/E2E_COVERAGE.md.
 import { test, expect } from '@playwright/test';
 import { existsSync, readFileSync } from 'node:fs';
 import { PNG } from 'pngjs';
