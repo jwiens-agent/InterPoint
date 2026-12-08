@@ -1,50 +1,56 @@
 [
   {
-    "file": "sample.pptx",
-    "inputKB": 237.3,
-    "slides": 19,
-    "outputKB": 513.8,
-    "ms": 70,
-    "diagnostics": 0
-  },
-  {
     "file": "animation.pptx",
+    "source": "corpus",
     "inputKB": 85.1,
     "slides": 54,
     "outputKB": 204.4,
-    "ms": 30,
+    "ms": 23,
     "diagnostics": 0
   },
   {
     "file": "drawing.pptx",
+    "source": "corpus",
     "inputKB": 41.3,
     "slides": 13,
     "outputKB": 501.1,
-    "ms": 60,
+    "ms": 34,
     "diagnostics": 0
   },
   {
     "file": "objects.pptx",
+    "source": "corpus",
     "inputKB": 51.7,
     "slides": 18,
     "outputKB": 264.3,
-    "ms": 25,
+    "ms": 17,
+    "diagnostics": 0
+  },
+  {
+    "file": "sample.pptx",
+    "source": "corpus",
+    "inputKB": 237.3,
+    "slides": 19,
+    "outputKB": 513.8,
+    "ms": 16,
     "diagnostics": 0
   },
   {
     "file": "text.pptx",
+    "source": "corpus",
     "inputKB": 25.1,
     "slides": 8,
     "outputKB": 165.6,
-    "ms": 14,
+    "ms": 7,
     "diagnostics": 0
   },
   {
     "file": "IES-ASHRAE 209 Presentation_11.13.2026.pptx",
-    "inputKB": 82115.4,
-    "slides": 10,
-    "outputKB": 109074.8,
-    "ms": 170,
+    "source": "external",
+    "inputKB": 82944.9,
+    "slides": 16,
+    "outputKB": 114357,
+    "ms": 123,
     "diagnostics": 0
   }
 ]

@@ -4,12 +4,13 @@
 // Slides that embed a GIF are SKIPPED (they animate on their own and cannot be frozen from
 // outside the sandboxed iframe). They are listed in the test output for manual review.
 import { test, expect } from '@playwright/test';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import pixelmatch from 'pixelmatch';
 import { PNG } from 'pngjs';
 import { loadPresentation, renderSlides } from '../../vendor/PPTX2HTML/src/index.js';
+import { allDecks, externalDecks, skipReason } from '../support/testData.js';
 
-const decks = readdirSync('corpus').filter((n) => /\.(pptx|ppsx|potx)$/.test(n));
+const decks = allDecks();
 const TOLERANCE = 0.002; // fraction of differing pixels per slide
 test.use({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
 
@@ -54,9 +55,10 @@ async function capture(page, url, file, skip) {
   return shots;
 }
 
-for (const f of decks) {
-  test(`assembled output matches Phase 1 output: ${f}`, async ({ page }) => {
-    const file = `corpus/${f}`;
+for (const deck of decks) {
+  const f = deck.name;
+  test(`assembled output matches Phase 1 output: ${f}${deck.external ? ' (external)' : ''}`, async ({ page }) => {
+    const file = deck.path;
     const skip = new Set(gifSlides(file));
     if (skip.size) console.log(`${f}: GIF slides skipped, review manually: ${[...skip].map((k) => k + 1).join(', ')}`);
     const ref = await capture(page, '/?legacy', file, skip);
@@ -72,5 +74,12 @@ for (const f of decks) {
       if (ratio > TOLERANCE) bad.push(`slide ${i + 1}: ${(ratio * 100).toFixed(3)}% differing pixels`);
     }
     expect(bad).toEqual([]);
+  });
+}
+
+// Only registered when there is no external folder: shows up as skipped, with the reason.
+if (!externalDecks().length) {
+  test('assembled output matches Phase 1 output: external decks (INTERPOINT_TEST_DATA)', async () => {
+    test.skip(true, skipReason() || 'no deck in INTERPOINT_TEST_DATA');
   });
 }

@@ -1,17 +1,25 @@
 // Animated GIFs must actually animate on the stage. Chrome freezes a GIF painted as an SVG pattern
 // fill inside the sandboxed iframe (Firefox does not), so the assembler path rewrites them
-// (src/gifFix.js). Uses the large IES deck, which has GIF slides; skipped if it is not in corpus/.
+// (src/gifFix.js). Uses the first deck with GIF slides (corpus, then INTERPOINT_TEST_DATA: the large IES deck); skipped when none.
 // Needs the real Google Chrome (channel 'chrome'): Playwright's bundled Chromium animates them either way,
 // so it cannot catch this bug. Skipped when Chrome is not installed.
 import { test, expect } from '@playwright/test';
 import { existsSync, readFileSync } from 'node:fs';
 import { PNG } from 'pngjs';
 import { loadPresentation, renderSlides } from '../../vendor/PPTX2HTML/src/index.js';
+import { allDecks, skipReason } from '../support/testData.js';
 
-const FILE = 'corpus/IES-ASHRAE 209 Presentation_11.13.2026.pptx';
+const hasGif = (path) => {
+  const { slides } = renderSlides(loadPresentation(new Uint8Array(readFileSync(path)), {}), {});
+  return slides.some((h) => h.includes('data:image/gif'));
+};
+// First deck (corpus, then INTERPOINT_TEST_DATA) with a GIF slide, e.g. the IES deck.
+const FILE = allDecks().find((d) => hasGif(d.path))?.path;
 const CHROME = [process.env.CHROME_PATH, 'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/opt/google/chrome/chrome'].filter(Boolean);
-test.skip(!existsSync(FILE), 'IES deck not in corpus/');
+// channel 'chrome' cannot apply to Firefox; T5 restructures this spec.
+test.skip(({ browserName }) => browserName !== 'chromium', 'needs the chromium project: channel "chrome" cannot apply to Firefox');
+test.skip(!FILE, `no deck with a GIF slide. ${skipReason()}`);
 test.skip(!CHROME.some((p) => existsSync(p)), 'Google Chrome is not installed');
 test.use({ channel: 'chrome', viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
 
