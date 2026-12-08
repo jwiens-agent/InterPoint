@@ -142,11 +142,12 @@ test('advancing past the last slide stays on it (no black screen); prev still wo
 test('state messages from another deck (wrong token) are ignored', async ({ page }) => {
   await load(page, 'corpus/text.pptx');
   await expect(counter(page)).toHaveText('Slide 1 of 8');
-  // forge a report that looks like it comes from the iframe but carries a stale token
-  await page.evaluate(() => {
-    const frame = document.getElementById('viewer');
-    window.dispatchEvent(
-      new MessageEvent('message', { source: frame.contentWindow, data: { interpoint: 'state', token: 'stale', state: { index: 5, total: 99, slide: 5, step: 0, steps: 0, running: false } } }),
+  // Forge a report from inside the viewer frame (so the browser sets a genuine `source`) that
+  // carries a stale token. Firefox rejects a MessageEvent built with a cross-origin `source`.
+  await page.frameLocator('#viewer').locator('body').evaluate(() => {
+    parent.postMessage(
+      { interpoint: 'state', token: 'stale', state: { index: 5, total: 99, slide: 5, step: 0, steps: 0, running: false } },
+      '*',
     );
   });
   await page.waitForTimeout(200);

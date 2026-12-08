@@ -7,7 +7,10 @@
     "dev": "vite",
     "build": "vite build",
     "test": "vitest run",
+    "preview": "vite preview",
     "e2e": "playwright test",
+    "e2e:firefox": "playwright test --project=firefox",
+    "e2e:chromium": "playwright test --project=chromium",
     "bench": "node scripts/bench.mjs",
     "lint": "eslint .",
     "format": "prettier --write ."
