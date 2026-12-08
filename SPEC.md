@@ -1,6 +1,6 @@
 # InterPoint — Product Spec
 
-**Status:** draft for owner approval
+**Status:** draft for owner approval (owner answers to the open questions applied)
 **Date:** 2026-12-08
 **Sources:** `logs/ROADMAP.md` (the product roadmap, still the plan), `logs/PHASE1_HANDOFF.md`, `logs/PHASE2_HANDOFF.md`, and the code at `main` 41b490c.
 
@@ -41,7 +41,7 @@ The owner wants a web page that hosts slide decks: import a `.pptx`, present it 
 6. GIF slides are skipped by the screenshot parity test.
 7. Diagnostics panel, worker crash path and the player's own fullscreen button are not covered, or only partly covered, by tests.
 8. `npm audit`: vite has a high advisory (fixed by a minor update to 7.3.x). vitest, tinypool and cross-spawn are critical. These are dev tooling only, and fixing them needs a major vitest upgrade.
-9. The 82 MB IES deck is not in git, so tests that need it skip. The owner will supply a copy.
+9. The 82 MB IES deck is not in git, so tests that need it skip. It is now on the owner's external drive (see §6, Test data).
 
 ## 4. Goals
 
@@ -99,16 +99,27 @@ Continue with Phase 3, then Phases 4–7 in order. Each phase is done only when 
 - Dev dependencies go in the project (`npm`). Nothing is installed on the host system.
 - Code style: existing ESLint and Prettier config.
 
+### Test data
+
+- Large or private test decks (the IES deck and any future ones) stay **out of git** and live on the owner's external drive, at `/Volumes/Samsung USB/hermes/data/InterPoint/`. Internal disk space is limited, so do not copy them into the repo, a worktree or `corpus/`.
+- Tests and `npm run bench` find them through an environment variable (for example `INTERPOINT_TEST_DATA`) that points at that folder. The small library sample decks stay in `corpus/`.
+- When the variable is unset or the folder is missing (as in CI), tests that need external decks skip with a printed reason. Everything else still runs.
+- Bulky generated test output (Playwright reports, traces, benchmark runs) stays git-ignored. Keep it small, or write it to the external drive when the variable is set.
+
 ## 7. Out of scope (for now)
 
 - Phase 8 (hosting, accounts, sharing) and Phase 9 (PDF/PPTX export). Phase 3's standalone HTML export stays in scope.
 - Writing edits back to `.pptx` (roadmap risk R1).
 - Mobile browsers.
 - Changes to the vendored library.
+- Animations in the presenter view: it keeps showing a static current slide (owner decision, 2026-12-08).
+- An "end of show" screen: running past the last slide stays on the last slide (owner decision, 2026-12-08).
 
-## 8. Open questions
+## 8. Decisions (owner, 2026-12-08)
 
-1. **IES deck:** the owner is getting the team a copy. Until then, tests that need it skip, and the GIF and speaker-notes checks rely on whatever the corpus has. Should it stay out of git (current `.gitignore`), or can it be committed? An 82 MB file in a public repo may not be wanted.
-2. **Presenter view animations** (gap 4): is a static current slide acceptable, or should the presenter view play steps? Proposed: keep static, and decide before Phase 4.
-3. **End of show** (Phase 2 handoff §2.7): running past the last slide stays on it. Is that what you want, or should there be an explicit "end of show" screen? Proposed: keep as is.
-4. **Docs location:** the roadmap and handoffs live in `logs/`. Proposed: leave them there. New planning goes in `docs/PLAN.md` and links to `logs/ROADMAP.md`.
+1. **Test data:** the IES deck stays out of git, on the external drive, along with other large test data (see §6, Test data).
+2. **Presenter view:** keep the static current slide.
+3. **End of show:** stay on the last slide.
+4. **Docs location:** the roadmap and handoffs stay in `logs/`. New planning goes in `docs/PLAN.md` and links to `logs/ROADMAP.md`.
+
+No open questions remain.
