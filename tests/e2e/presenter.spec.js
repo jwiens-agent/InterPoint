@@ -98,21 +98,35 @@ test('a thumbnail click in the main window moves the presenter too', async ({ pa
   await expect(p.locator('#counter')).toHaveText('Slide 7 of 19');
 });
 
-test.describe('speaker notes in the presenter', () => {
-  const withNotes = allDecks().find((d) => d.path.endsWith('.pptx') && notesOf(d.path).some(Boolean))?.path;
-  test.skip(!withNotes, `no deck has speaker notes. ${skipReason()}`);
-  test('notes follow the slide', async ({ page }) => {
-    const file = withNotes;
-    const expected = notesOf(file);
-    await openMain(page, file);
-    const p = await openPresenter(page);
-    for (const i of [0, 1, 2, expected.length - 1]) {
-      await page.evaluate((index) => window.interpoint.viewer.cmd('goto', { index }), i);
-      await expect(p.locator('#counter')).toHaveText(`Slide ${i + 1} of ${expected.length}`);
-      await expect(p.locator('#notes')).toHaveText(expected[i] || 'No notes for this slide.');
-    }
+// Decks with speaker notes: the first corpus deck that has some (fixture-media.pptx, runs in CI) plus every
+// external deck that has some (INTERPOINT_TEST_DATA, e.g. the IES deck; only with the drive).
+const hasNotes = (d) => d.path.endsWith('.pptx') && notesOf(d.path).some(Boolean);
+const corpusWithNotes = allDecks().find((d) => !d.external && hasNotes(d));
+const withNotes = [corpusWithNotes, ...allDecks().filter((d) => d.external && hasNotes(d))].filter(Boolean);
+
+for (const deck of withNotes.length ? withNotes : [null]) {
+  test.describe(`speaker notes in the presenter${deck?.external ? ' (external)' : ''}${deck ? `: ${deck.name}` : ''}`, () => {
+    test.skip(!deck, `no deck has speaker notes. ${skipReason()}`);
+    test('notes follow the slide', async ({ page }) => {
+      const file = deck.path;
+      const expected = notesOf(file);
+      await openMain(page, file);
+      const p = await openPresenter(page);
+      for (const i of [0, 1, 2, expected.length - 1]) {
+        await page.evaluate((index) => window.interpoint.viewer.cmd('goto', { index }), i);
+        await expect(p.locator('#counter')).toHaveText(`Slide ${i + 1} of ${expected.length}`);
+        await expect(p.locator('#notes')).toHaveText(expected[i] || 'No notes for this slide.');
+      }
+    });
   });
-});
+}
+
+// With no external deck with notes the run says so (a skipped test with the reason).
+if (!withNotes.some((d) => d.external)) {
+  test('speaker notes in the presenter: external decks (INTERPOINT_TEST_DATA)', async () => {
+    test.skip(true, skipReason() || 'no external deck has speaker notes');
+  });
+}
 
 test('timer runs, pauses, resumes and resets', async ({ page }) => {
   await openMain(page);

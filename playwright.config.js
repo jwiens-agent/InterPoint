@@ -10,17 +10,33 @@ const command = dev
     ? 'npm run preview -- --port 4173 --strictPort' // the CI build step already ran
     : 'npm run build && npm run preview -- --port 4173 --strictPort';
 
+// Name of this run: the --project values on the command line joined by '+', or 'all'.
+const argv = process.argv.slice(2);
+const projectArgs = argv.flatMap((a, i) => (a.startsWith('--project=') ? [a.slice(10)] : a === '--project' && argv[i + 1] ? [argv[i + 1]] : []));
+const runName = process.env.PW_RUN_NAME || (projectArgs.length ? projectArgs.join('+') : 'all');
+process.env.PW_RUN_NAME = runName; // worker processes load this config without the CLI args: they inherit the name
+
 export default defineConfig({
   testDir: 'tests/e2e',
   timeout: 120000,
   workers: process.env.CI ? 2 : undefined,
   retries: 0,
   forbidOnly: !!process.env.CI,
-  reporter: [['list'], ['html', { open: 'never' }], ['json', { outputFile: 'test-results/results.json' }]],
+  // Each run writes to paths named after the project(s) it runs, so the Firefox, Chromium and Chrome runs in
+  // one CI job never overwrite each other: playwright-report/<name>/ and test-results/<name>.json.
+  // (outputDir is per name too: Playwright empties it at the start of a run.)
+  outputDir: `test-results/${runName}-artifacts`,
+  reporter: [
+    ['list'],
+    ['html', { open: 'never', outputFolder: `playwright-report/${runName}` }],
+    ['json', { outputFile: `test-results/${runName}.json` }],
+  ],
   use: { baseURL: `http://localhost:${port}` },
   projects: [
-    { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
-    { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
+    { name: 'firefox', testIgnore: /gif-chrome\.spec/, use: { ...devices['Desktop Firefox'] } },
+    { name: 'chromium', testIgnore: /gif-chrome\.spec/, use: { ...devices['Desktop Chrome'] } },
+    // Google Chrome as installed on the machine (ubuntu-latest has it): only the Chrome GIF-freeze guard.
+    { name: 'chrome', testMatch: /gif-chrome\.spec/, use: { ...devices['Desktop Chrome'], channel: 'chrome' } },
   ],
   webServer: {
     command,

@@ -13,27 +13,40 @@ async function open(page, url, file) {
 const notesOf = (file) =>
   renderSlides(loadPresentation(new Uint8Array(readFileSync(file)), {}), {}).data.slides.filter((s) => !s.hidden).map((s) => s.notes || '');
 
-const withNotes = allDecks().find((d) => d.path.endsWith('.pptx') && notesOf(d.path).some(Boolean))?.path;
+// Decks with speaker notes: the first corpus deck that has some (fixture-media.pptx, runs in CI) plus every
+// external deck that has some (INTERPOINT_TEST_DATA, e.g. the IES deck; only with the drive).
+const hasNotes = (d) => d.path.endsWith('.pptx') && notesOf(d.path).some(Boolean);
+const corpusWithNotes = allDecks().find((d) => !d.external && hasNotes(d));
+const withNotes = [corpusWithNotes, ...allDecks().filter((d) => d.external && hasNotes(d))].filter(Boolean);
 
-test.describe('speaker notes', () => {
-  test.skip(!withNotes, `no deck has speaker notes. ${skipReason()}`);
+for (const deck of withNotes.length ? withNotes : [null]) {
+  test.describe(`speaker notes${deck?.external ? ' (external)' : ''}${deck ? `: ${deck.name}` : ''}`, () => {
+    test.skip(!deck, `no deck has speaker notes. ${skipReason()}`);
 
-  test('panel shows the notes of the current slide, and a placeholder when empty', async ({ page }) => {
-    const file = withNotes;
-    const expected = notesOf(file);
-    await open(page, '/', file);
-    await expect(page.locator('#notesBox')).toBeVisible();
-    await page.locator('#notesBox summary').click();
-    await expect(page.locator('#next')).toBeEnabled(); // enabled once the deck reports in
-    expect(expected.some((n) => !n)).toBe(true); // the deck covers the empty case too
-    for (let i = 0; i < expected.length; i++) {
-      await page.evaluate((index) => window.interpoint.viewer.cmd('goto', { index }), i);
-      await expect(counter(page)).toHaveText(`Slide ${i + 1} of ${expected.length}`);
-      if (expected[i]) await expect(page.locator('#notes')).toHaveText(expected[i]);
-      else await expect(page.locator('#notes')).toHaveText('No notes for this slide.');
-    }
+    test('panel shows the notes of the current slide, and a placeholder when empty', async ({ page }) => {
+      const file = deck.path;
+      const expected = notesOf(file);
+      await open(page, '/', file);
+      await expect(page.locator('#notesBox')).toBeVisible();
+      await page.locator('#notesBox summary').click();
+      await expect(page.locator('#next')).toBeEnabled(); // enabled once the deck reports in
+      expect(expected.some((n) => !n)).toBe(true); // the deck covers the empty case too
+      for (let i = 0; i < expected.length; i++) {
+        await page.evaluate((index) => window.interpoint.viewer.cmd('goto', { index }), i);
+        await expect(counter(page)).toHaveText(`Slide ${i + 1} of ${expected.length}`);
+        if (expected[i]) await expect(page.locator('#notes')).toHaveText(expected[i]);
+        else await expect(page.locator('#notes')).toHaveText('No notes for this slide.');
+      }
+    });
   });
-});
+}
+
+// With no external deck with notes the run says so (a skipped test with the reason).
+if (!withNotes.some((d) => d.external)) {
+  test('speaker notes: external decks (INTERPOINT_TEST_DATA)', async () => {
+    test.skip(true, skipReason() || 'no external deck has speaker notes');
+  });
+}
 
 test('a deck without notes shows the placeholder', async ({ page }) => {
   await open(page, '/', 'corpus/text.pptx');
