@@ -17,7 +17,7 @@ permissions:
 
 jobs:
   ci:
-    runs-on: ubuntu-24.04 # ubuntu-latest is 26.04, which Playwright 1.55.1 does not support
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -52,7 +52,7 @@ jobs:
         run: |
           echo "Playwright cache hit: ${{ steps.pw-cache.outputs.cache-hit }}"
           npx playwright --version
-          npx playwright install --dry-run firefox chromium | grep -E "^browser: (firefox|chromium|chromium-headless-shell) version"
+          npx playwright install --dry-run firefox chromium | grep -E "^(Firefox|Chrome for Testing|Chrome Headless Shell) [0-9]"
 
       - run: npm run lint
 
