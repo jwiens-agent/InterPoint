@@ -52,7 +52,7 @@ jobs:
         run: |
           echo "Playwright cache hit: ${{ steps.pw-cache.outputs.cache-hit }}"
           npx playwright --version
-          npx playwright install --dry-run firefox chromium | grep -E "^browser: (firefox|chromium|chromium-headless-shell) version"
+          npx playwright install --dry-run firefox chromium | grep -E "^(Firefox|Chrome for Testing|Chrome Headless Shell) [0-9]"
 
       - run: npm run lint
 
