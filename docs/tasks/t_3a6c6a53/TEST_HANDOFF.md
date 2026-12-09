@@ -1,0 +1,36 @@
+# T6 — e2e reliability: test handoff (card t_3a6c6a53)
+
+Branch `feat/t6-e2e-reliability`, PR "T6: e2e reliability" (draft). Counts below are for the final head of the branch.
+
+## Setup
+```
+cd <worktree>
+npm ci
+npx playwright install firefox chromium
+npm run build
+```
+Use a TMPDIR with room if /tmp is small: `export TMPDIR=$HOME/tmp; mkdir -p $TMPDIR`.
+Port 4173 must be free (a leftover `vite preview` makes `CI=1` runs fail with "already used").
+
+## Commands
+- Lint / unit / build: `npm run lint`, `npm test` (expect **60 unit tests, 8 files**), `npm run build`.
+- Without the drive (what CI does): `CI=1 npx playwright test --project=firefox` → expect **55 passed, 5 skipped, 0 failed**; `--project=chromium` → same **55 / 5 / 0**. The 5 skips are the data-dependent "external decks (INTERPOINT_TEST_DATA)" placeholders, each with a reason.
+- With the drive: `INTERPOINT_TEST_DATA="/Volumes/Samsung USB/hermes/data/InterPoint" npx playwright test --project=firefox --workers=1` → expect **60 passed, 0 skipped** (about 5.3 min). Needs ~3 GB free memory; see "Memory" below.
+- Stats of a run: `test-results/<project>.json` → `stats` (`unexpected` and `flaky` must be 0).
+
+## Test cases
+1. **AC1** (from CI logs): the last 3 consecutive `ci` runs on different PR commits are green. New step "e2e stats per project" prints `expected/unexpected/flaky/skipped` for firefox, chromium, chrome. Expect `unexpected 0, flaky 0` each. Check with `gh api "repos/jwiens-agent/InterPoint/actions/runs?branch=feat/t6-e2e-reliability"`. The PR body lists the three run URLs and SHAs.
+2. **AC2** `grep -rn "waitForTimeout" tests/`: only 4 left, each deliberate: `support/viewer.js` (sampling interval of the GIF frame sampler), `presenter.spec.js` (2.2 s negative observation: the clock must NOT advance while paused), `fixture-media.tester.spec.js` (2, tester file, untouched).
+3. **AC3**: run the full Firefox suite 3x without the variable (expect 55/5/0 each) and 3x with it plus `--workers=1 --grep-invert "large deck|speaker notes in the presenter"`. The developer's three full runs with the drive (all 60 tests incl. those two): see PR body, 60 passed / 0 failed / 0 flaky each; large-deck gap displaying 201–299 ms, converting 17–58 ms.
+4. **AC4**: CI job duration ≤ 10 min (job timeout is 10).
+5. `gif.spec.js`: test "the fixture deck is detected as a GIF deck" fails if `fixture-media.pptx` is not detected. Try: temporarily make `visibleGifSlides` return `[]` → that test fails (not skip).
+6. `notes-links.spec.js`: an external deck whose notes are on every slide skips with reason "notes on every slide…"; IES (14 of 16 slides with notes) still runs.
+7. `assembler-parity.spec.js`: each pass uses its own browser context, closed after (memory).
+8. No `retries` (config still `retries: 0`), no new `test.skip` (compare `git diff main -- tests | grep skip`: only the notes skip is new, as asked in decision 4).
+
+## Edge cases
+- Drive unplugged / variable unset: external tests skip with a reason.
+- `tests/support/deckInfo.js` caches deck facts in `$TMPDIR/interpoint-deckinfo-*.json` (key: path, size, mtime); delete them to force recomputation.
+
+## Memory (the Firefox crashes)
+The IES deck needs about 2 GB in Firefox's content process, ~3 GB total with node. On a 3 GB sandbox that is on the edge. The test side was lowered (deck parsed once and cached on disk, parity passes in separate contexts, serial runs when the variable is set), not the product. In my sandbox (3 GB cgroup) one run in the middle of the work still crashed ("Target crashed") before the context-per-pass change; after it, 3/3 full runs passed.

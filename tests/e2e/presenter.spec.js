@@ -1,9 +1,8 @@
 // Phase 2: presenter window (current slide, notes, timer), synced both ways with the main window.
 import { test, expect } from '@playwright/test';
-import { readFileSync } from 'node:fs';
 import { allDecks, skipReason } from '../support/testData.js';
 import { PNG } from 'pngjs';
-import { loadPresentation, renderSlides } from '../../vendor/PPTX2HTML/src/index.js';
+import { deckInfo } from '../support/deckInfo.js';
 
 test.use({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
 
@@ -19,11 +18,10 @@ async function openPresenter(page) {
   await popup.waitForLoadState();
   return popup;
 }
-const notesOf = (file) =>
-  renderSlides(loadPresentation(new Uint8Array(readFileSync(file)), {}), {}).data.slides.filter((s) => !s.hidden).map((s) => s.notes || '');
+const notesOf = (file) => deckInfo(file).notes;
 
 // The presenter shows the presentation's own title, or the file name when it has none.
-const titleOf = (file) => loadPresentation(new Uint8Array(readFileSync(file)), {}).props?.title || file.split('/').pop();
+const titleOf = (file) => deckInfo(file).title || file.split('/').pop();
 
 test('the Presenter button is disabled until a deck is open', async ({ page }) => {
   await page.goto('/');
@@ -44,11 +42,14 @@ test('shows the current slide (sandboxed), counter, title and notes placeholder'
   // converted slide HTML never enters the presenter page's own DOM
   expect(await p.evaluate(() => document.querySelectorAll('.pp-slide, .pp-deck').length)).toBe(0);
   // the slide really rendered (not blank) and fills the pane in the right aspect ratio
-  await p.waitForTimeout(500);
-  const png = PNG.sync.read(await p.locator('#slideBox').screenshot());
-  const colours = new Set();
-  for (let i = 0; i < png.data.length; i += 4) colours.add((png.data[i] << 16) | (png.data[i + 1] << 8) | png.data[i + 2]);
-  expect(colours.size).toBeGreaterThan(5);
+  await expect
+    .poll(async () => {
+      const png = PNG.sync.read(await p.locator('#slideBox').screenshot());
+      const colours = new Set();
+      for (let i = 0; i < png.data.length; i += 4) colours.add((png.data[i] << 16) | (png.data[i + 1] << 8) | png.data[i + 2]);
+      return colours.size;
+    }, { message: 'the presenter slide never showed real content' })
+    .toBeGreaterThan(5);
   const box = await p.locator('#slideBox').boundingBox();
   expect(Math.abs(box.width / box.height - 16 / 9)).toBeLessThan(0.05);
 });
@@ -108,6 +109,7 @@ for (const deck of withNotes.length ? withNotes : [null]) {
   test.describe(`speaker notes in the presenter${deck?.external ? ' (external)' : ''}${deck ? `: ${deck.name}` : ''}`, () => {
     test.skip(!deck, `no deck has speaker notes. ${skipReason()}`);
     test('notes follow the slide', async ({ page }) => {
+      test.setTimeout(180000); // external decks can be 82 MB
       const file = deck.path;
       const expected = notesOf(file);
       await openMain(page, file);
@@ -136,7 +138,7 @@ test('timer runs, pauses, resumes and resets', async ({ page }) => {
   await p.click('#p-pause');
   await expect(p.locator('#p-pause')).toHaveText('Resume');
   const frozen = await t();
-  await p.waitForTimeout(2200);
+  await p.waitForTimeout(2200); // negative check: the clock must stay put across two full 1 s ticks (an observation window, not a sync wait)
   expect(await t()).toBe(frozen);
   await p.click('#p-pause');
   await expect.poll(t, { timeout: 8000 }).not.toBe(frozen);
@@ -159,8 +161,14 @@ test('clicking Presenter again reuses the window; closing it leaves the main win
   page.on('pageerror', (e) => errors.push(String(e)));
   await openMain(page);
   const p = await openPresenter(page);
+  const opened = [];
+  context.on('page', (pg) => opened.push(pg));
   await page.click('#presenter');
-  await page.waitForTimeout(500);
+  // The second click re-opens the named window, which reloads it and picks the deck up again; once it is back
+  // (and the main window answers), a stray extra window would have been announced.
+  await expect(p.locator('#counter')).toHaveText('Slide 1 of 8');
+  await page.evaluate(() => 1);
+  expect(opened).toEqual([]);
   expect(context.pages().length).toBe(2);
   await p.close();
   await page.click('#next');
@@ -185,6 +193,13 @@ test('forged channel messages: unknown commands are ignored, valid ones work', a
   await openMain(page);
   const p = await openPresenter(page);
   await expect(p.locator('#counter')).toHaveText('Slide 1 of 8');
+  // Records every counter text the main window shows, so "the forged commands changed nothing" is proved by the
+  // history, not by waiting. BroadcastChannel delivers in order: once the valid command below has taken effect,
+  // every forged message before it has been handled.
+  await page.evaluate(() => {
+    window.__counters = [document.getElementById('counter').textContent];
+    new MutationObserver(() => window.__counters.push(document.getElementById('counter').textContent)).observe(document.getElementById('counter'), { childList: true, characterData: true, subtree: true });
+  });
   await p.evaluate(() => {
     const ch = new BroadcastChannel('interpoint-sync');
     ch.postMessage({ type: 'cmd', cmd: 'seek', index: 5 });
@@ -193,15 +208,10 @@ test('forged channel messages: unknown commands are ignored, valid ones work', a
     ch.postMessage({ type: 'cmd', cmd: '<img src=x onerror=alert(1)>' });
     ch.postMessage({ type: 'deck', deck: { total: 'x' } }); // malformed deck is dropped by the presenter itself
     ch.postMessage({ type: 'state', index: 99, url: 'javascript:alert(1)' });
-    ch.close();
-  });
-  await page.waitForTimeout(500);
-  await expect(counter(page)).toHaveText('Slide 1 of 8');
-  await expect(p.locator('#counter')).toHaveText('Slide 1 of 8');
-  await p.evaluate(() => {
-    const ch = new BroadcastChannel('interpoint-sync');
-    ch.postMessage({ type: 'cmd', cmd: 'goto', index: 4 });
+    ch.postMessage({ type: 'cmd', cmd: 'goto', index: 4 }); // the one valid command
     ch.close();
   });
   await expect(counter(page)).toHaveText('Slide 5 of 8');
+  await expect(p.locator('#counter')).toHaveText('Slide 5 of 8');
+  expect((await page.evaluate(() => window.__counters)).filter((t, i, a) => t !== a[i - 1])).toEqual(['Slide 1 of 8', 'Slide 5 of 8']);
 });

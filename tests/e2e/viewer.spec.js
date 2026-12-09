@@ -1,13 +1,13 @@
 import { test, expect } from '@playwright/test';
-import { readFileSync } from 'node:fs';
 import { PNG } from 'pngjs';
-import { loadPresentation, renderSlides } from '../../vendor/PPTX2HTML/src/index.js';
+import { deckInfo } from '../support/deckInfo.js';
 import { allDecks, externalDecks, sizeOf, skipReason } from '../support/testData.js';
+import { clickAndWaitForMove, settledShot } from '../support/viewer.js';
 
 const decks = allDecks();
 // Slide count the player must show: non-hidden slides, computed by the library in Node (PLAN D8).
-const visibleSlides = (path) =>
-  renderSlides(loadPresentation(new Uint8Array(readFileSync(path)), {}), {}).data.slides.filter((s) => !s.hidden).length;
+// Computed here, at collection time: never in a test, while the browser holds the deck.
+const visibleSlides = new Map(decks.map((d) => [d.path, deckInfo(d.path).visible]));
 const counter = (page) => page.locator('#counter');
 const pos = async (page) => {
   const m = (await counter(page).textContent()).match(/Slide (\d+) of (\d+)/);
@@ -26,12 +26,11 @@ for (const deck of decks) {
     await expect(counter(page)).toHaveText(/Slide 1 of \d+/);
     const { n } = await pos(page);
     expect(n).toBeGreaterThan(0);
-    expect(n).toBe(visibleSlides(deck.path));
+    expect(n).toBe(visibleSlides.get(deck.path));
 
     // forward to the last slide (animation steps may need several clicks per slide)
     for (let k = 0; k < 600 && (await pos(page)).i < n; k++) {
-      await page.click('#next');
-      await page.waitForTimeout(60);
+      await clickAndWaitForMove(page, '#next');
     }
     expect((await pos(page)).i).toBe(n);
     // last button / first button
@@ -41,8 +40,7 @@ for (const deck of decks) {
     await expect(counter(page)).toHaveText(`Slide ${n} of ${n}`);
     // back with prev to slide 1
     for (let k = 0; k < 600 && (await pos(page)).i > 1; k++) {
-      await page.click('#prev');
-      await page.waitForTimeout(60);
+      await clickAndWaitForMove(page, '#prev');
     }
     expect((await pos(page)).i).toBe(1);
   });
@@ -90,6 +88,7 @@ test('invalid files show an error and the app keeps working', async ({ page }) =
 });
 
 test('large deck conversion does not freeze the page', async ({ page }) => {
+  test.setTimeout(180000); // external decks: 82 MB to read, convert and display
   // Largest deck overall (corpus + INTERPOINT_TEST_DATA); the 82 MB IES deck when the variable is set.
   const bigDeck = [...decks].sort((a, b) => sizeOf(b) - sizeOf(a))[0];
   const big = bigDeck.name;
@@ -109,7 +108,9 @@ test('large deck conversion does not freeze the page', async ({ page }) => {
   await page.setInputFiles('#file', bigDeck.path);
   await expect(page.locator('#busy')).toBeVisible();
   await expect(page.locator('#status')).toContainText('converted in', { timeout: 120000 });
-  await page.waitForTimeout(3000); // let the iframe finish parsing
+  // The player frame reports its state once it has parsed and started the deck: that is "finished displaying".
+  await expect.poll(() => page.evaluate(() => !!window.interpoint.viewer.state), { timeout: 60000 }).toBe(true);
+  await expect.poll(() => page.evaluate(() => document.getElementById('stage').classList.contains('busy'))).toBe(false);
   const gap = await page.evaluate(() => window.__gap);
   console.log(`${big}: worst frame gap converting ${gap.busy.toFixed(0)} ms, displaying ${gap.show.toFixed(0)} ms`);
   // Conversion runs in the worker, so the page must stay responsive.
@@ -123,10 +124,7 @@ test('advancing past the last slide stays on it (no black screen); prev still wo
   await page.click('#last');
   const { n } = await pos(page);
   await expect(counter(page)).toHaveText(`Slide ${n} of ${n}`);
-  const shot = async () => {
-    await page.waitForTimeout(400);
-    return page.locator('#viewer').screenshot();
-  };
+  const shot = () => settledShot(page, page.locator('#viewer'));
   // "blank" = the black end-of-show overlay: >=99% of pixels near-black (a faint edge line can remain).
   // A merely plain slide (e.g. white) must not count.
   const blank = (png) => {
@@ -137,10 +135,10 @@ test('advancing past the last slide stays on it (no black screen); prev still wo
   };
   // Next first plays the last slide's remaining animation steps; settle those, then go past the end.
   const steps = await page.evaluate(() => window.interpoint.viewer.state.steps);
-  for (let k = 0; k <= steps; k++) {
-    await page.click('#next');
-    await page.waitForTimeout(300);
+  for (let k = 0; k < steps; k++) {
+    await clickAndWaitForMove(page, '#next');
   }
+  await page.click('#next'); // all steps played: this one goes to the end of the deck (no move to wait for)
   const lastShot = await shot();
   expect(blank(lastShot)).toBe(false);
   for (let k = 0; k < 4; k++) await page.click('#next'); // past the end, repeatedly
@@ -158,13 +156,15 @@ test('state messages from another deck (wrong token) are ignored', async ({ page
   await expect(counter(page)).toHaveText('Slide 1 of 8');
   // Forge a report from inside the viewer frame (so the browser sets a genuine `source`) that
   // carries a stale token. Firefox rejects a MessageEvent built with a cross-origin `source`.
+  // `__handled` resolves once the app's own message listener (registered earlier) has seen the forged message.
+  await page.evaluate(() => { window.__handled = new Promise((r) => addEventListener('message', (e) => e.data?.token === 'stale' && r(true), { once: true })); });
   await page.frameLocator('#viewer').locator('body').evaluate(() => {
     parent.postMessage(
       { interpoint: 'state', token: 'stale', state: { index: 5, total: 99, slide: 5, step: 0, steps: 0, running: false } },
       '*',
     );
   });
-  await page.waitForTimeout(200);
+  expect(await page.evaluate(() => window.__handled)).toBe(true);
   await expect(counter(page)).toHaveText('Slide 1 of 8');
   // real navigation still works
   await page.click('#next');

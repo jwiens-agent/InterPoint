@@ -19,7 +19,9 @@ process.env.PW_RUN_NAME = runName; // worker processes load this config without 
 export default defineConfig({
   testDir: 'tests/e2e',
   timeout: 120000,
-  workers: process.env.CI ? 2 : undefined,
+  // External-deck runs (INTERPOINT_TEST_DATA, the 82 MB IES deck) are serial, so two browsers never hold that
+  // deck in memory at once (PLAN T6); the committed-corpus run keeps its parallelism.
+  workers: process.env.INTERPOINT_TEST_DATA ? 1 : process.env.CI ? 2 : undefined,
   retries: 0,
   forbidOnly: !!process.env.CI,
   // Each run writes to paths named after the project(s) it runs, so the Firefox, Chromium and Chrome runs in

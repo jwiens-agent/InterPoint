@@ -57,11 +57,15 @@ test('thumbnails are sandboxed, inert, and actually render the slide', async ({ 
   // converted slide HTML must not be in the app's own DOM
   expect(await page.evaluate(() => document.querySelectorAll('.pp-slide, .pp-deck').length)).toBe(0);
   // not blank: the thumbnail has real content (text slide on white)
-  await page.waitForTimeout(500);
-  const png = PNG.sync.read(await page.locator('#thumbs .thumb[data-pos="0"] .thumb-frame').screenshot());
-  const colours = new Set();
-  for (let i = 0; i < png.data.length; i += 4) colours.add((png.data[i] << 16) | (png.data[i + 1] << 8) | png.data[i + 2]);
-  expect(colours.size).toBeGreaterThan(5);
+  await expect(page.locator('#thumbs .thumb[data-pos="0"]')).toHaveAttribute('data-loaded', '1', { timeout: 30000 });
+  await expect
+    .poll(async () => {
+      const png = PNG.sync.read(await page.locator('#thumbs .thumb[data-pos="0"] .thumb-frame').screenshot());
+      const colours = new Set();
+      for (let i = 0; i < png.data.length; i += 4) colours.add((png.data[i] << 16) | (png.data[i + 1] << 8) | png.data[i + 2]);
+      return colours.size;
+    }, { message: 'the thumbnail never showed real content' })
+    .toBeGreaterThan(5);
   // same aspect ratio as the stage slide (16:9 here -> 160 x 90)
   const box = await page.locator('#thumbs .thumb[data-pos="0"] .thumb-frame').boundingBox();
   expect(Math.abs(box.width / box.height - 1280 / 720) < 0.05 || Math.abs(box.width / box.height - 4 / 3) < 0.05).toBe(true);
@@ -71,8 +75,9 @@ test('thumbnails load lazily as they scroll into view', async ({ page }) => {
   await open(page, 'corpus/animation.pptx'); // 54 slides
   const loaded = () => page.locator('#thumbs .thumb[data-loaded="1"]').count();
   await expect(page.locator('#thumbs .thumb[data-pos="0"]')).toHaveAttribute('data-loaded', '1', { timeout: 30000 });
-  await page.waitForTimeout(1000);
-  const initial = await loaded();
+  // Lazy loading is bounded, not instant: wait until the number of loaded thumbnails stops growing.
+  let initial = -1;
+  await expect.poll(async () => { const n = await loaded(); const same = n === initial; initial = n; return same; }, { intervals: [250], timeout: 15000 }).toBe(true);
   expect(initial).toBeLessThan(54);
   expect(await page.locator('#thumbs iframe').count()).toBeLessThan(54);
   await page.locator('#thumbs .thumb').last().scrollIntoViewIfNeeded();
