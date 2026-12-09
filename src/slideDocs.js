@@ -1,23 +1,22 @@
-// One-slide documents as shared Blob URLs. The thumbnails and the presenter window both load the
-// same URL (Blob URLs work across same-origin windows while this page stays open), so a slide's
-// document is built once and never sent over a channel.
+// One-slide documents `{html, media}` for the thumbnails and the presenter window (PLAN T10). Built on first use
+// and cached per presentation position. The media are Blob handles (only the slide's own media plus the shared
+// stylesheet's), so keeping or sending a document copies no media bytes. Frames show them through src/frame.js.
 export function createSlideDocs() {
   let build = null;
   const cache = new Map();
   const api = {
-    /** Replace the document source (revokes everything built for the previous deck). */
+    /** Replace the document source (drops everything built for the previous deck). `buildFn(pos)` returns {html, media}. */
     set(buildFn) {
       api.clear();
       build = buildFn;
     },
-    /** Blob URL for the slide at presentation position `pos` (built on first use). */
-    url(pos) {
+    /** `{html, media}` for the slide at presentation position `pos` (built on first use). */
+    doc(pos) {
       if (!build) throw new Error('no deck');
-      if (!cache.has(pos)) cache.set(pos, URL.createObjectURL(new Blob([build(pos)], { type: 'text/html' })));
+      if (!cache.has(pos)) cache.set(pos, build(pos));
       return cache.get(pos);
     },
     clear() {
-      for (const u of cache.values()) URL.revokeObjectURL(u);
       cache.clear();
       build = null;
     },

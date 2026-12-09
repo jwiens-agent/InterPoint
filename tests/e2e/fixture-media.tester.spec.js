@@ -53,5 +53,5 @@ test('slide 3 (PNG) then slide 4 has an audio element in the viewer frame', asyn
   await expect(counter(page)).toHaveText('Slide 4 of 5');
   const audio = page.frameLocator('#viewer').locator('audio');
   await expect(audio).toHaveCount(1, { timeout: 15000 });
-  expect(await audio.getAttribute('src')).toMatch(/^data:audio\/wav/);
+  expect(await audio.getAttribute('src')).toMatch(/^blob:/); // media are Blobs behind the in-frame loader (T10); was a data:audio/wav URI
 });

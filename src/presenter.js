@@ -1,7 +1,8 @@
 // Presenter window: current slide, speaker notes and a timer, kept in sync with the main window.
-// The slide is shown in a sandboxed iframe (a one-slide document the main window built); the page
-// itself never receives or renders deck HTML.
-import { CHANNEL_NAME, isSlideUrl, sanitizeDeck } from './sync.js';
+// The slide is shown in a sandboxed iframe through the in-frame media loader (src/frame.js): the main window
+// sends the one-slide document `{html, media}` and the page itself never renders deck HTML.
+import { CHANNEL_NAME, sanitizeDeck, sanitizeSlideDoc } from './sync.js';
+import { mountDoc } from './frame.js';
 import { createTimer, formatElapsed } from './timer.js';
 
 const $ = (id) => document.getElementById(id);
@@ -49,20 +50,18 @@ function fit() {
 }
 new ResizeObserver(fit).observe($('slide'));
 
-function showSlide(url) {
+function showSlide(doc, pos) {
   const box = $('slideBox');
   if (!iframe) {
     iframe = document.createElement('iframe');
     iframe.title = 'Current slide';
-    iframe.setAttribute('sandbox', 'allow-scripts');
+    iframe.setAttribute('sandbox', 'allow-scripts'); // never allow-same-origin
     box.append(iframe);
   }
-  if (iframe.dataset.url !== url) {
-    iframe.dataset.url = url;
-    delete iframe.dataset.loaded;
-    iframe.addEventListener('load', () => (iframe.dataset.loaded = '1'), { once: true });
-    iframe.src = url;
-  }
+  iframe.dataset.slide = String(pos);
+  delete iframe.dataset.loaded;
+  const mine = iframe;
+  mountDoc(mine, { html: doc.html, media: doc.media, onReady: () => (mine.dataset.loaded = '1') });
   box.hidden = false;
   fit();
 }
@@ -89,9 +88,16 @@ channel.onmessage = ({ data }) => {
     iframe = null;
     render();
   } else if (data?.type === 'state') {
-    if (!deck || !Number.isInteger(data.index) || data.index < 0 || data.index >= deck.total) return;
+    if (!deck || !Number.isInteger(data.index) || data.index < 0 || data.index >= deck.total)
+      return;
+    // The document comes with a new slide only (see sync.js). One that is present but malformed drops the whole message.
+    let doc = null;
+    if (data.doc !== undefined) {
+      doc = sanitizeSlideDoc(data.doc);
+      if (!doc) return;
+    }
     index = data.index;
-    if (isSlideUrl(data.url, location.origin)) showSlide(data.url);
+    if (doc) showSlide(doc, index);
     render();
   } else if (data?.type === 'none') {
     deck = null;
@@ -105,7 +111,16 @@ channel.onmessage = ({ data }) => {
 const commands = { 'p-first': 'first', 'p-prev': 'prev', 'p-next': 'next', 'p-last': 'last' };
 for (const [id, cmd] of Object.entries(commands)) $(id).addEventListener('click', () => send(cmd));
 addEventListener('keydown', (e) => {
-  const map = { ArrowRight: 'next', PageDown: 'next', ' ': 'next', ArrowLeft: 'prev', PageUp: 'prev', Backspace: 'prev', Home: 'first', End: 'last' };
+  const map = {
+    ArrowRight: 'next',
+    PageDown: 'next',
+    ' ': 'next',
+    ArrowLeft: 'prev',
+    PageUp: 'prev',
+    Backspace: 'prev',
+    Home: 'first',
+    End: 'last',
+  };
   if (!map[e.key] || !deck || e.target.tagName === 'BUTTON') return;
   e.preventDefault();
   send(map[e.key]);
@@ -114,4 +129,9 @@ addEventListener('keydown', (e) => {
 channel.postMessage({ type: 'hello' });
 addEventListener('pagehide', () => channel.postMessage({ type: 'bye' }));
 render();
-window.presenter = { get index() { return index; }, timer }; // for tests
+window.presenter = {
+  get index() {
+    return index;
+  },
+  timer,
+}; // for tests

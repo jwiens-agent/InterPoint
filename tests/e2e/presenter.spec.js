@@ -58,7 +58,7 @@ test('stays in sync both ways: main -> presenter and presenter -> main', async (
   await openMain(page);
   const p = await openPresenter(page);
   await expect(p.locator('#counter')).toHaveText('Slide 1 of 8');
-  const urlOf = () => p.locator('#slideBox iframe').getAttribute('data-url');
+  const urlOf = () => p.locator('#slideBox iframe').getAttribute('data-slide'); // which slide the presenter frame holds
   const first = await urlOf();
 
   // main -> presenter
@@ -210,7 +210,7 @@ test('forged channel messages: unknown commands are ignored, valid ones work', a
     ch.postMessage({ type: 'cmd', cmd: 'goto', index: '4' });
     ch.postMessage({ type: 'cmd', cmd: '<img src=x onerror=alert(1)>' });
     ch.postMessage({ type: 'deck', deck: { total: 'x' } }); // malformed deck is dropped by the presenter itself
-    ch.postMessage({ type: 'state', index: 99, url: 'javascript:alert(1)' });
+    ch.postMessage({ type: 'state', index: 2, doc: { html: 5, media: { x: 1 } } }); // a malformed document drops the whole state message
     ch.postMessage({ type: 'cmd', cmd: 'goto', index: 4 }); // the one valid command
     ch.close();
   });

@@ -1,6 +1,7 @@
 import { injectBridge } from './bridge.js';
+import { mountDoc } from './frame.js';
 
-/** Sandboxed viewer: Blob URL in an iframe with scripts but an opaque origin. */
+/** Sandboxed viewer: a document in an iframe with scripts but an opaque origin. */
 export function createViewer(iframe, onState) {
   let url = null;
   let state = null;
@@ -18,11 +19,24 @@ export function createViewer(iframe, onState) {
     }
   });
   return {
-    show(html) {
+    /**
+     * `media` (Map of id -> Blob, may be empty) shows the deck through the in-frame loader (src/frame.js), which
+     * resolves the html's `ipmedia:` placeholders inside the sandbox. Without `media` the html is loaded from a
+     * Blob URL, exactly as before (the ?legacy reference output).
+     */
+    show(html, media) {
       if (url) URL.revokeObjectURL(url);
+      url = null;
       token = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
       state = null;
-      url = URL.createObjectURL(new Blob([injectBridge(html, token)], { type: 'text/html' }));
+      const withBridge = injectBridge(html, token);
+      if (media) {
+        mountDoc(iframe, { html: withBridge, media });
+        return;
+      }
+      delete iframe.dataset.mount; // a loader mount still waiting for its frame must not deliver into this document
+      iframe.removeAttribute('srcdoc');
+      url = URL.createObjectURL(new Blob([withBridge], { type: 'text/html' }));
       iframe.src = url;
     },
     cmd(cmd, extra = {}) {
