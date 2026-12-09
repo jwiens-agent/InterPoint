@@ -13,7 +13,7 @@ Then follow README.md literally.
 1. `npm ci` then `npx playwright install firefox chromium`: both succeed (Node >= 22.12).
 2. `npm test`: all unit tests pass.
 3. `npm run e2e:firefox -- --workers=2` with the variable unset: runs; external-deck tests skip with reasons on the `[test-data]` line. Your sandbox excludes the two heavy IES tests: add `--grep-invert "large deck|speaker notes in the presenter"`.
-4. Same with `export INTERPOINT_TEST_DATA="/Volumes/Samsung USB/hermes/data/InterPoint"` (if reachable): one worker, external tests run (same grep-invert).
+4. Same with `export INTERPOINT_TEST_DATA="/Volumes/Samsung USB/hermes/data/InterPoint"` (if reachable): run `npm run e2e:firefox -- --grep-invert "large deck|speaker notes in the presenter"` WITHOUT `--workers` (the config uses one worker; passing `--workers=2` here makes the IES tests crash, which is why the README says not to). External tests run; expect 57 passed.
 5. Check README claims: Firefox primary, Node >=22.12, Chrome guard command `npx playwright test --project=chrome` is the project in playwright.config.js, `E2E_DEV` exists there.
 Expected: no step fails. Any step not working as written = failure.
 

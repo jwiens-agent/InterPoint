@@ -43,7 +43,7 @@ npm run e2e:chromium    # Chromium
 npm run e2e             # all projects (also needs Google Chrome, see below)
 ```
 
-- **Small machines:** add `--workers=2`, for example `npm run e2e:firefox -- --workers=2`. The default number of Firefox workers timed out on a 3 GB machine.
+- **Small machines:** when `INTERPOINT_TEST_DATA` is NOT set, add `--workers=2`, for example `npm run e2e:firefox -- --workers=2`. The default number of Firefox workers timed out on a 3 GB machine. When the variable IS set, do not pass `--workers`: the config already uses one worker, and a `--workers` flag overrides it, so two Firefox workers each hold the 82 MB deck and the page crashes.
 - **Chrome GIF guard:** `npx playwright test --project=chrome` runs one test in real Google Chrome (not Chromium), so Chrome must be installed. In CI it does **not** catch the GIF freeze, so a change that touches GIFs needs a manual check in Chrome (owner check O1, [docs/PLAN.md](docs/PLAN.md) section 9).
 - **Dev server:** `E2E_DEV=1 npm run e2e:firefox` runs against `npm run dev` instead of the build. For debugging only: the dev server's module worker fails in Chromium after a reload.
 
