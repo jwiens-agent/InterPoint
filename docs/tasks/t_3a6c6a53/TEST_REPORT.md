@@ -62,3 +62,21 @@ Error: page.evaluate: Test timeout of 120000ms exceeded.
 Reproduction: `env -u INTERPOINT_TEST_DATA npx playwright test --project=firefox --workers=2 -g "wrong token" --repeat-each=40 --timeout=20000` gives 4 timeouts in 40 (about 10%). The `__handled` promise only resolves if a `message` event with `token === 'stale'` reaches the main window; sometimes it never does, so the test hangs (the old `waitForTimeout(200)` version could not hang). This guard was added in da5e400 (T6 sleep replacement), not changed in round 1. Likely the forged `parent.postMessage` is sent from a frame that is replaced or not yet the live viewer frame (frameLocator evaluate retried), so the message is lost; the test needs to wait for the viewer frame to be loaded/stable (or resend until handled) before forging, with state not sleeps.
 
 CI did not catch it (3 green runs), so AC1 passes, but AC3 (3 consecutive local green runs without the drive) does not.
+
+# Round 1, second pass (head 4e9db69): verdict PASS (with one caveat)
+
+| Case | Result |
+|---|---|
+| `-g "wrong token" --repeat-each=60 --workers=2 --timeout=20000`, no drive | PASS 60/60 (was 4/40 failing) |
+| AC3 no drive, `--workers=2` x3 (`run_ac3.sh`) | PASS 55 passed each (2.2 min each) |
+| AC3 with drive, `--workers=1 --grep-invert "large deck\|speaker notes in the presenter"` x3 | run1 56 passed, 1 failed; run2 57; run3 57 (see caveat) |
+| `npm test` | PASS (70 tests) |
+| AC1 runs on the branch: 48205250360, 48216003279, 48219570716, 48226063007 | all success; each prints firefox 55/0 unexpected/0 flaky/5 skipped, chromium 55/0/0/5, chrome 1/0/0/0 (4226063007 log re-read) |
+| No new `interpoint-deckinfo-*` left in /tmp or ~/tmp after runs | PASS |
+| CI `ci` on 4e9db69 | pass (run 48226063007) |
+
+## Caveat: Firefox "Page crashed" on the 85 MB IES deck
+Drive run 1 failed `notes-links.spec.js:24 speaker notes (external): IES-ASHRAE 209 ...` with `Error: Page crashed` (browser crash, not an assertion). This test loads the same 85 MB deck as the owner-exempted "large deck" test, which the grep-invert does not exclude (the name is "speaker notes (external)"). In isolation (`-g "speaker notes \(external\)" --repeat-each=10 --workers=1`) the branch crashed 2/10; a second batch of 15 gave 15/15. The same 10 on origin/main (c108163) gave 10/10. The sample is small and my sandbox has about 6 GB; the crash is inside the Firefox page, and the branch's change to this test only affects the Node side (deckInfo cache). I treat it as the same owner-accepted large-deck memory class, but the owner should know: a Page crash can still occur about 1 in 15-20 runs with this deck here.
+
+## Handoff notes
+- The grep-invert in the card does not cover the third test that loads the large deck ("speaker notes (external)").
