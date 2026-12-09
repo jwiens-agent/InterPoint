@@ -156,15 +156,18 @@ test('state messages from another deck (wrong token) are ignored', async ({ page
   await expect(counter(page)).toHaveText('Slide 1 of 8');
   // Forge a report from inside the viewer frame (so the browser sets a genuine `source`) that
   // carries a stale token. Firefox rejects a MessageEvent built with a cross-origin `source`.
-  // `__handled` resolves once the app's own message listener (registered earlier) has seen the forged message.
-  await page.evaluate(() => { window.__handled = new Promise((r) => addEventListener('message', (e) => e.data?.token === 'stale' && r(true), { once: true })); });
-  await page.frameLocator('#viewer').locator('body').evaluate(() => {
-    parent.postMessage(
-      { interpoint: 'state', token: 'stale', state: { index: 5, total: 99, slide: 5, step: 0, steps: 0, running: false } },
-      '*',
-    );
-  });
-  expect(await page.evaluate(() => window.__handled)).toBe(true);
+  // `__handled` becomes true once the app's own message listener (registered earlier) has seen a forged message.
+  // The frame can still be replaced right after load and drop a message, so re-post until one is seen (state, not time).
+  await page.evaluate(() => { window.__handled = false; addEventListener('message', (e) => { if (e.data?.token === 'stale') window.__handled = true; }); });
+  await expect.poll(async () => {
+    await page.frameLocator('#viewer').locator('body').evaluate(() => {
+      parent.postMessage(
+        { interpoint: 'state', token: 'stale', state: { index: 5, total: 99, slide: 5, step: 0, steps: 0, running: false } },
+        '*',
+      );
+    });
+    return page.evaluate(() => window.__handled);
+  }, { timeout: 30000, intervals: [50, 100, 250] }).toBe(true);
   await expect(counter(page)).toHaveText('Slide 1 of 8');
   // real navigation still works
   await page.click('#next');

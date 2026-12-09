@@ -43,3 +43,11 @@ Items to verify:
 4. `frozenGifSlides` needs two screenshot changes in the window (no sleep); presenter-reuse comment corrected; `run_ac3.sh` no-drive loop uses `--workers=2`.
 5. AC1: the PR body lists every qualifying CI run with its stats line.
 Unit suite: `npm test` → 66 passed (9 files). Lint, build clean.
+
+## Round 1, second pass (flaky "wrong token" test)
+The tester found `viewer.spec.js` "state messages from another deck (wrong token) are ignored" hung in ~10% of runs at `--workers=2`: the forged message could be dropped when the viewer frame was replaced, and the `__handled` promise then never resolved.
+Fix: the listener sets a boolean, and the forged message is re-posted from the frame inside `expect.poll` until the app's listener has seen it (state-based, no sleep).
+Checks run:
+- `env -u INTERPOINT_TEST_DATA npx playwright test --project=firefox --workers=2 -g "wrong token" --repeat-each=60 --timeout=20000`: 60 passed, 0 failed.
+- Full Firefox, no drive, `--workers=2`, 3 runs: 55 passed each (5 skipped).
+- `npm test`: 70 passed (10 files, includes the tester's round-1 unit tests); lint and build clean; no `interpoint-deckinfo*` left in /tmp.
