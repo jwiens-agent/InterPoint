@@ -71,6 +71,20 @@ jobs:
         if: ${{ !cancelled() }}
         run: npx playwright test --project=chrome
 
+      # AC1 evidence: the Playwright JSON stats of every project, printed so the numbers are in the log.
+      - name: e2e stats per project
+        if: ${{ !cancelled() }}
+        run: |
+          for p in firefox chromium chrome; do
+            node -e '
+              const f = `test-results/${process.argv[1]}.json`;
+              try {
+                const s = JSON.parse(require("fs").readFileSync(f, "utf8")).stats;
+                console.log(`e2e stats ${process.argv[1]}: expected ${s.expected}, unexpected ${s.unexpected}, flaky ${s.flaky}, skipped ${s.skipped}`);
+              } catch (e) { console.log(`e2e stats ${process.argv[1]}: no ${f} (${e.message})`); process.exitCode = 1; }
+            ' "$p"
+          done
+
       # Per-project HTML reports (playwright-report/<project>/) and JSON results (test-results/<project>.json).
       - name: Upload Playwright reports
         if: failure()

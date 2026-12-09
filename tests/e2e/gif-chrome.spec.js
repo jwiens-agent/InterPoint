@@ -10,20 +10,14 @@
 // PLAN rule G applies (a task that changes the GIF markup needs the owner's checklist O1 in real Chrome).
 // See docs/E2E_COVERAGE.md.
 import { test, expect } from '@playwright/test';
-import { existsSync, readFileSync } from 'node:fs';
-import { PNG } from 'pngjs';
-import { loadPresentation, renderSlides } from '../../vendor/PPTX2HTML/src/index.js';
+import { existsSync } from 'node:fs';
 import { allDecks, skipReason } from '../support/testData.js';
+import { frozenGifSlides, openDeck, visibleGifSlides } from '../support/viewer.js';
 
 const CHROME = [process.env.CHROME_PATH, 'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/opt/google/chrome/chrome'].filter(Boolean);
 const haveChrome = CHROME.some((p) => existsSync(p));
 if (!haveChrome) console.log('[chrome] Google Chrome is not installed: skipping the Chrome GIF guard');
-
-function visibleGifSlides(path) {
-  const { slides, data } = renderSlides(loadPresentation(new Uint8Array(readFileSync(path)), {}), {});
-  return slides.filter((_, i) => !data.slides[i].hidden).map((h, k) => (h.includes('data:image/gif') ? k : -1)).filter((k) => k >= 0);
-}
 
 test.skip(!haveChrome, 'Google Chrome is not installed');
 test.use({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
@@ -36,24 +30,9 @@ const decks = haveChrome
 
 for (const deck of decks) {
   test(`GIF slides animate in Google Chrome: ${deck.name}${deck.external ? ' (external)' : ''}`, async ({ page }) => {
-    await page.goto('/');
-    await page.setInputFiles('#file', deck.path);
-    await expect(page.locator('#status')).toContainText('converted in', { timeout: 120000 });
-    await expect.poll(() => page.evaluate(() => !!window.interpoint.viewer.state)).toBe(true);
+    await openDeck(page, deck.path);
     await page.addStyleTag({ content: 'header,details,#sidebar{display:none!important}' }); // stage only
-    const frozen = [];
-    for (const i of deck.gifs) {
-      await page.evaluate((index) => window.interpoint.viewer.cmd('seek', { index }), i);
-      await expect.poll(() => page.evaluate(() => window.interpoint.viewer.state?.index)).toBe(i);
-      await page.waitForTimeout(1500);
-      const shots = [];
-      // Irregular gaps, so a GIF whose cycle divides a fixed gap (the fixture: 2 x 100 ms) cannot alias to "no change".
-      for (let k = 0; k < 14; k++) {
-        shots.push(PNG.sync.read(await page.locator('#viewer').screenshot()).data);
-        await page.waitForTimeout(23 + ((k * 47) % 61));
-      }
-      if (shots.every((s) => s.equals(shots[0]))) frozen.push(i + 1);
-    }
+    const frozen = await frozenGifSlides(page, deck.gifs);
     console.log(`[chrome] ${deck.name}: GIF slides ${deck.gifs.map((i) => i + 1)}, frozen: ${frozen.length ? frozen : 'none'}`);
     expect(frozen, `slides whose picture never changed in Chrome: ${frozen}`).toEqual([]);
   });

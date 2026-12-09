@@ -4,39 +4,28 @@
 // Slides that embed a GIF are SKIPPED (they animate on their own and cannot be frozen from
 // outside the sandboxed iframe). They are listed in the test output for manual review.
 import { test, expect } from '@playwright/test';
-import { readFileSync } from 'node:fs';
 import pixelmatch from 'pixelmatch';
 import { PNG } from 'pngjs';
-import { loadPresentation, renderSlides } from '../../vendor/PPTX2HTML/src/index.js';
 import { allDecks, externalDecks, skipReason } from '../support/testData.js';
+import { settledShot, visibleGifSlides } from '../support/viewer.js';
 
 const decks = allDecks();
+const gifSlides = new Map(decks.map((d) => [d.path, visibleGifSlides(d.path)])); // at collection time, not while a browser holds the deck
 const TOLERANCE = 0.002; // fraction of differing pixels per slide
 test.use({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
 
-/** Player-order indexes (hidden slides excluded) of slides that embed a GIF. */
-function gifSlides(file) {
-  const { slides, data } = renderSlides(loadPresentation(new Uint8Array(readFileSync(file)), {}), {});
-  return slides
-    .filter((_, i) => !data.slides[i].hidden)
-    .map((html, k) => (html.includes('data:image/gif') ? k : -1))
-    .filter((k) => k >= 0);
-}
-
-// Large images decode late, so capture until two consecutive frames are identical.
-async function settledShot(page) {
-  await page.evaluate(() => document.fonts.ready);
-  let prev = await page.locator('#viewer').screenshot();
-  for (let k = 0; k < 40; k++) {
-    await page.waitForTimeout(150);
-    const cur = await page.locator('#viewer').screenshot();
-    if (prev.equals(cur)) return cur;
-    prev = cur;
+// Each pass gets its own browser context and closes it afterwards: with the 82 MB IES deck, keeping the first
+// pass's page alive while the second one converts the same deck again ran Firefox out of memory ("Target crashed").
+async function capture(browser, baseURL, url, file, skip) {
+  const context = await browser.newContext({ baseURL, viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
+  try {
+    return await captureOn(await context.newPage(), url, file, skip);
+  } finally {
+    await context.close();
   }
-  throw new Error('slide never settled');
 }
 
-async function capture(page, url, file, skip) {
+async function captureOn(page, url, file, skip) {
   await page.goto(url);
   await page.setInputFiles('#file', file);
   await expect(page.locator('#status')).toContainText('converted in', { timeout: 120000 });
@@ -50,19 +39,20 @@ async function capture(page, url, file, skip) {
     if (skip.has(i)) continue;
     await page.evaluate((index) => window.interpoint.viewer.cmd('seek', { index }), i);
     await expect.poll(() => page.evaluate(() => window.interpoint.viewer.state?.index)).toBe(i);
-    shots[i] = await settledShot(page);
+    shots[i] = await settledShot(page, page.locator('#viewer'));
   }
   return shots;
 }
 
 for (const deck of decks) {
   const f = deck.name;
-  test(`assembled output matches Phase 1 output: ${f}${deck.external ? ' (external)' : ''}`, async ({ page }) => {
+  test(`assembled output matches Phase 1 output: ${f}${deck.external ? ' (external)' : ''}`, async ({ browser, baseURL }) => {
+    test.setTimeout(300000); // two full passes with a screenshot per slide (animation.pptx: 54 slides)
     const file = deck.path;
-    const skip = new Set(gifSlides(file));
+    const skip = new Set(gifSlides.get(file));
     if (skip.size) console.log(`${f}: GIF slides skipped, review manually: ${[...skip].map((k) => k + 1).join(', ')}`);
-    const ref = await capture(page, '/?legacy', file, skip);
-    const got = await capture(page, '/', file, skip);
+    const ref = await capture(browser, baseURL, '/?legacy', file, skip);
+    const got = await capture(browser, baseURL, '/', file, skip);
     expect(got.length).toBe(ref.length);
     const bad = [];
     for (let i = 0; i < ref.length; i++) {
