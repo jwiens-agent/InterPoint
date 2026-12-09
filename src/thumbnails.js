@@ -2,6 +2,7 @@
 // (rendered by the player in list mode, so text layout matches the stage). Converted slide HTML is
 // never put into the app's own DOM, which keeps the Phase 1 sandbox guarantee.
 import { assembleDeck } from './assembler.js';
+import { mountDoc } from './frame.js';
 
 export const THUMB_WIDTH = 160; // px, CSS width of a thumbnail
 
@@ -12,7 +13,15 @@ html,body{margin:0;overflow:hidden;background:transparent}
 
 /** One-slide, list-mode document for a thumbnail or the presenter view. Pure: no DOM needed. */
 export function thumbnailDoc({ record, css, deck, playerSource, title = '' }) {
-  return assembleDeck({ slides: [record], css, deck, playerSource, title, mode: 'list', extraCss: THUMB_CSS });
+  return assembleDeck({
+    slides: [record],
+    css,
+    deck,
+    playerSource,
+    title,
+    mode: 'list',
+    extraCss: THUMB_CSS,
+  });
 }
 
 /**
@@ -22,13 +31,13 @@ export function thumbnailDoc({ record, css, deck, playerSource, title = '' }) {
 export function createSidebar(list, { onSelect }) {
   let observer = null;
   let items = [];
-  let urlFor = null; // (pos) => Blob URL of the one-slide document (see slideDocs.js)
+  let docFor = null; // (pos) => {html, media} of the one-slide document (see slideDocs.js)
 
   function clear() {
     observer?.disconnect();
     observer = null;
     items = [];
-    urlFor = null;
+    docFor = null;
     list.replaceChildren();
   }
 
@@ -41,9 +50,10 @@ export function createSidebar(list, { onSelect }) {
     // Scripts are needed for the player's layout pass; the opaque origin keeps deck code away from the app.
     iframe.setAttribute('sandbox', 'allow-scripts');
     iframe.style.cssText = `width:${width}px;height:${height}px;border:0;pointer-events:none;transform:scale(${THUMB_WIDTH / width});transform-origin:0 0;position:absolute;left:0;top:0`;
-    iframe.addEventListener('load', () => (li.dataset.loaded = '1'), { once: true });
-    iframe.src = urlFor(pos);
     li.querySelector('.thumb-frame').append(iframe);
+    const { html, media } = docFor(pos);
+    // Loaded = the one-slide document (not just the loader) has finished loading.
+    mountDoc(iframe, { html, media, onReady: () => (li.dataset.loaded = '1') });
   }
 
   return {
@@ -52,11 +62,11 @@ export function createSidebar(list, { onSelect }) {
      * @param {{title: string}[]} p.slides presentation-order slide descriptors (titles)
      * @param {number} p.width native slide width
      * @param {number} p.height native slide height
-     * @param {(pos: number) => string} p.url Blob URL of the thumbnail document at a position
+     * @param {(pos: number) => {html: string, media: Map<string, Blob>}} p.doc one-slide document at a position
      */
-    load({ slides, width, height, url }) {
+    load({ slides, width, height, doc }) {
       clear();
-      urlFor = url;
+      docFor = doc;
       const frameH = Math.round((THUMB_WIDTH * height) / width);
       observer = new IntersectionObserver(
         (entries) => {

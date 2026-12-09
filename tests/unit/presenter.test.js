@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { createTimer, formatElapsed } from '../../src/timer.js';
-import { parseCommand, createPresenterLink, isSlideUrl, sanitizeDeck } from '../../src/sync.js';
+import { parseCommand, createPresenterLink, sanitizeDeck, sanitizeSlideDoc } from '../../src/sync.js';
 import { createSlideDocs } from '../../src/slideDocs.js';
 
 describe('timer', () => {
@@ -96,18 +96,18 @@ describe('presenter link', () => {
   const snap = {
     deck: { title: 't', total: 2, width: 1, height: 1, titles: ['a', 'b'], notes: ['', 'n'] },
     index: 1,
-    url: 'blob:x',
+    doc: { html: '<p>1</p>', media: new Map() },
   };
   it('sends nothing until a presenter says hello, then sends deck and state', () => {
     const f = fake();
     const link = createPresenterLink({ snapshot: () => snap, onCommand() {}, channel: f.channel });
     link.deckChanged();
-    link.stateChanged(0, () => 'u');
+    link.stateChanged(0, () => ({ html: 'u', media: new Map() }));
     expect(f.sent).toEqual([]);
     f.recv({ type: 'hello' });
     expect(f.sent).toEqual([
       { type: 'deck', deck: snap.deck },
-      { type: 'state', index: 1, url: 'blob:x' },
+      { type: 'state', index: 1, doc: snap.doc },
     ]);
   });
   it('tells a connected presenter when there is no deck', () => {
@@ -116,20 +116,38 @@ describe('presenter link', () => {
     f.recv({ type: 'hello' });
     expect(f.sent).toEqual([{ type: 'none' }]);
   });
-  it('builds the slide url lazily, only while connected; stops after bye', () => {
+  it('builds the slide document lazily, only while connected; stops after bye', () => {
     const f = fake();
-    const urlFor = vi.fn((i) => `blob:${i}`);
+    const d2 = { html: '<p>2</p>', media: new Map() };
+    const docFor = vi.fn(() => d2);
     const link = createPresenterLink({ snapshot: () => snap, onCommand() {}, channel: f.channel });
-    link.stateChanged(2, urlFor);
-    expect(urlFor).not.toHaveBeenCalled();
+    link.stateChanged(2, docFor);
+    expect(docFor).not.toHaveBeenCalled();
     f.recv({ type: 'hello' });
     f.sent.length = 0;
-    link.stateChanged(2, urlFor);
-    expect(f.sent).toEqual([{ type: 'state', index: 2, url: 'blob:2' }]);
+    link.stateChanged(2, docFor);
+    expect(f.sent).toEqual([{ type: 'state', index: 2, doc: d2 }]);
     f.recv({ type: 'bye' });
     f.sent.length = 0;
-    link.stateChanged(3, urlFor);
+    link.stateChanged(3, docFor);
     expect(f.sent).toEqual([]);
+  });
+  it('sends a slide document once: steps within the same slide carry none, a reconnect resends it', () => {
+    const f = fake();
+    const docFor = vi.fn(() => ({ html: 'x', media: new Map() }));
+    const link = createPresenterLink({ snapshot: () => snap, onCommand() {}, channel: f.channel });
+    f.recv({ type: 'hello' }); // sends slide 1
+    f.sent.length = 0;
+    link.stateChanged(1, docFor);
+    link.stateChanged(1, docFor);
+    expect(f.sent).toEqual([{ type: 'state', index: 1 }, { type: 'state', index: 1 }]);
+    expect(docFor).not.toHaveBeenCalled();
+    link.stateChanged(0, docFor);
+    expect(docFor).toHaveBeenCalledTimes(1);
+    expect(f.sent[2]).toMatchObject({ type: 'state', index: 0, doc: { html: 'x' } });
+    f.sent.length = 0;
+    link.deckChanged(); // new deck: the presenter lost its slide
+    expect(f.sent[1]).toMatchObject({ type: 'state', index: 1, doc: snap.doc });
   });
   it('forwards only valid commands', () => {
     const f = fake();
@@ -143,36 +161,56 @@ describe('presenter link', () => {
 });
 
 describe('slideDocs', () => {
-  it('builds a document once per slide, and revokes on clear', () => {
+  it('builds a document once per slide, and drops them on clear', () => {
     const docs = createSlideDocs();
-    const build = vi.fn((p) => `<p>${p}</p>`);
+    const build = vi.fn((p) => ({ html: `<p>${p}</p>`, media: new Map() }));
     docs.set(build);
-    const a = docs.url(2);
-    expect(docs.url(2)).toBe(a);
-    expect(docs.url(3)).not.toBe(a);
+    const a = docs.doc(2);
+    expect(a.html).toBe('<p>2</p>');
+    expect(docs.doc(2)).toBe(a);
+    expect(docs.doc(3)).not.toBe(a);
     expect(build).toHaveBeenCalledTimes(2);
-    const revoke = vi.spyOn(URL, 'revokeObjectURL');
     docs.clear();
-    expect(revoke).toHaveBeenCalledTimes(2);
-    expect(() => docs.url(2)).toThrow();
-    revoke.mockRestore();
+    expect(() => docs.doc(2)).toThrow();
   });
   it('set() discards the previous deck', () => {
     const docs = createSlideDocs();
-    docs.set(() => 'a');
-    const a = docs.url(0);
-    docs.set(() => 'b');
-    expect(docs.url(0)).not.toBe(a);
+    docs.set(() => ({ html: 'a', media: new Map() }));
+    const a = docs.doc(0);
+    docs.set(() => ({ html: 'b', media: new Map() }));
+    expect(docs.doc(0)).not.toBe(a);
+    expect(docs.doc(0).html).toBe('b');
   });
 });
 
-describe('isSlideUrl', () => {
-  const o = 'http://localhost:5173';
-  it('accepts blob URLs of this origin only', () => {
-    expect(isSlideUrl(`blob:${o}/1234-abcd`, o)).toBe(true);
-    for (const u of ['blob:http://evil.example/1', 'http://localhost:5173/x', 'javascript:alert(1)', 'data:text/html,hi', `blob:${o}`, '', null, undefined, 5, {}]) {
-      expect(isSlideUrl(u, o)).toBe(false);
-    }
+describe('sanitizeSlideDoc', () => {
+  const id = '3f2b8c1e-5a6d-4e7f-9a0b-1c2d3e4f5a6b';
+  const blob = new Blob(['x'], { type: 'image/png' });
+  it('accepts html plus a Map of UUID -> Blob', () => {
+    const d = sanitizeSlideDoc({ html: '<p>x</p>', media: new Map([[id, blob]]) });
+    expect(d.html).toBe('<p>x</p>');
+    expect(d.media.get(id)).toBe(blob);
+    expect(sanitizeSlideDoc({ html: '', media: new Map() }).media.size).toBe(0);
+  });
+  it('rejects non-string html, non-Blob media, non-UUID keys and non-Map media', () => {
+    const bad = [
+      null,
+      'x',
+      {},
+      { html: 5, media: new Map() },
+      { html: '<p></p>' },
+      { html: '', media: { [id]: blob } },
+      { html: '', media: [[id, blob]] },
+      { html: '', media: new Map([[id, 'not a blob']]) },
+      { html: '', media: new Map([[id, { size: 1, type: 'image/png' }]]) },
+      { html: '', media: new Map([['not-a-uuid', blob]]) },
+      { html: '', media: new Map([['../etc/passwd', blob]]) },
+      { html: '', media: new Map([[5, blob]]) },
+    ];
+    for (const d of bad) expect(sanitizeSlideDoc(d)).toBeNull();
+  });
+  it('drops unknown fields', () => {
+    expect(Object.keys(sanitizeSlideDoc({ html: '', media: new Map(), onload: 'x' }))).toEqual(['html', 'media']);
   });
 });
 

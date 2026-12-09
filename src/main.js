@@ -19,7 +19,9 @@ const setStatus = (msg, isError = false) => {
 };
 
 const slideDocs = createSlideDocs(); // one-slide documents shared by thumbnails and the presenter window
-const sidebar = createSidebar($('thumbs'), { onSelect: (pos) => viewer.cmd('goto', { index: pos }) });
+const sidebar = createSidebar($('thumbs'), {
+  onSelect: (pos) => viewer.cmd('goto', { index: pos }),
+});
 let deck = null; // createDeck() of the loaded deck (null with ?legacy)
 let deckInfo = null; // {title, width, height} of the loaded deck
 let pendingPos = null; // position from the URL hash, applied once the new deck first reports
@@ -36,7 +38,7 @@ const link = createPresenterLink({
         notes: deck.slides.map((_, pos) => deck.notes(pos)),
       },
       index,
-      url: index === null ? undefined : slideDocs.url(index),
+      doc: index === null ? undefined : slideDocs.doc(index),
     };
   },
   // Commands from the presenter window drive the main deck exactly like the toolbar does.
@@ -66,7 +68,7 @@ const viewer = createViewer($('viewer'), (s) => {
   $('counter').textContent = `Slide ${s.index + 1} of ${s.total}`;
   showNotes(s.index);
   sidebar.setCurrent(s.index);
-  if (deck) link.stateChanged(s.index, (i) => slideDocs.url(i));
+  if (deck) link.stateChanged(s.index, (i) => slideDocs.doc(i));
   if (location.hash !== slideHash(s.index)) history.replaceState(null, '', slideHash(s.index));
 });
 
@@ -95,7 +97,9 @@ async function openFile(file, { legacy = LEGACY } = {}) {
   stage.classList.add('busy');
   setStatus(`Converting ${file.name}…`);
   const bytes = await file.arrayBuffer();
-  const r = legacy ? await convertInWorker(bytes) : await renderInWorker(bytes);
+  const r = legacy
+    ? await convertInWorker(bytes)
+    : await renderInWorker(bytes, { media: 'separate' });
   if (token !== loadToken) return;
   stage.classList.remove('busy');
   if (!r.ok) {
@@ -104,26 +108,47 @@ async function openFile(file, { legacy = LEGACY } = {}) {
   }
   const html = legacy
     ? r.html
-    : assembleDeck({ ...toSlideRecords(r), playerSource: PLAYER_SOURCE, title: r.title || file.name });
+    : assembleDeck({
+        ...toSlideRecords(r),
+        playerSource: PLAYER_SOURCE,
+        title: r.title || file.name,
+      });
+  // Media stay separate Blobs; the frames' own loader turns the `ipmedia:` placeholders into object URLs (src/frame.js).
+  const media = legacy
+    ? null
+    : new Map(r.media.map((m) => [m.id, new Blob([m.bytes], { type: m.mime })]));
   const hadDeck = !!viewer.state || stage.classList.contains('loaded');
   deck = r.data ? createDeck(r.data) : null;
   // A #slide-N link applies to the first deck opened on this page, not to one that replaces another.
   pendingPos = deck && !hadDeck ? parseSlideHash(location.hash, deck.total) : null;
   setEnabled(false);
-  viewer.show(html);
+  viewer.show(html, media ?? undefined);
   stage.classList.add('loaded');
   if (deck) {
     const rec = toSlideRecords(r);
     deckInfo = { title: r.title || file.name, width: rec.deck.width, height: rec.deck.height };
     sidebar.clear();
-    slideDocs.set((pos) =>
-      thumbnailDoc({ record: rec.slides[deck.slides[pos].raw], css: rec.css, deck: rec.deck, playerSource: PLAYER_SOURCE }),
-    );
+    // A one-slide document gets only that slide's media plus the media the shared stylesheet references.
+    slideDocs.set((pos) => {
+      const raw = deck.slides[pos].raw;
+      const own = new Map();
+      for (const id of [...r.mediaIds[raw], ...r.cssMediaIds])
+        if (media.has(id)) own.set(id, media.get(id));
+      return {
+        html: thumbnailDoc({
+          record: rec.slides[raw],
+          css: rec.css,
+          deck: rec.deck,
+          playerSource: PLAYER_SOURCE,
+        }),
+        media: own,
+      };
+    });
     sidebar.load({
       slides: deck.slides.map((_, pos) => ({ title: deck.title(pos) })),
       width: rec.deck.width,
       height: rec.deck.height,
-      url: slideDocs.url,
+      doc: slideDocs.doc,
     });
     $('sidebar').hidden = $('toggleSidebar').getAttribute('aria-pressed') !== 'true';
     $('toggleSidebar').disabled = false;
@@ -154,7 +179,11 @@ for (const id of ['first', 'prev', 'next', 'last']) {
 }
 $('fs').addEventListener('click', () => {
   if (document.fullscreenElement) document.exitFullscreen();
-  else stage.requestFullscreen?.().then(() => $('viewer').focus()).catch(() => {});
+  else
+    stage
+      .requestFullscreen?.()
+      .then(() => $('viewer').focus())
+      .catch(() => {});
 });
 addEventListener('dragover', (e) => {
   e.preventDefault();
@@ -172,7 +201,14 @@ addEventListener('drop', (e) => {
 // Keys pressed while the toolbar has focus drive the deck too.
 addEventListener('keydown', (e) => {
   if (e.target.tagName !== 'BUTTON' && e.target !== document.body) return;
-  const map = { ArrowRight: 'next', ArrowLeft: 'prev', PageDown: 'next', PageUp: 'prev', Home: 'first', End: 'last' };
+  const map = {
+    ArrowRight: 'next',
+    ArrowLeft: 'prev',
+    PageDown: 'next',
+    PageUp: 'prev',
+    Home: 'first',
+    End: 'last',
+  };
   if (map[e.key] && !$('prev').disabled) {
     e.preventDefault();
     viewer.cmd(map[e.key]);
