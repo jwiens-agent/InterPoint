@@ -4,7 +4,6 @@
 // machine into the OOM killer ("Page crashed"). Now one render per deck, results kept, the heavy HTML dropped.
 import { createHash } from 'node:crypto';
 import { readFileSync, statSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { loadPresentation, renderSlides } from '../../vendor/PPTX2HTML/src/index.js';
 
@@ -21,15 +20,20 @@ export function deckInfo(path) {
 }
 
 // Playwright loads every spec file in the runner AND again in each worker; parsing the 82 MB deck once per process
-// is what filled a 3 GB machine. The small result is kept on disk, keyed by path, size and mtime.
+// is what filled a 3 GB machine. The small result is kept on disk, keyed by path, size and mtime, but only in the
+// private per-run directory playwright.config.js creates (INTERPOINT_DECKINFO_DIR, mode 0700, removed by the
+// global teardown). Without that variable the cache is memory only.
 function diskFile(path) {
+  const dir = process.env.INTERPOINT_DECKINFO_DIR;
+  if (!dir) return null;
   const st = statSync(path);
   const key = createHash('sha1').update(`${path}|${st.size}|${st.mtimeMs}`).digest('hex').slice(0, 16);
-  return join(tmpdir(), `interpoint-deckinfo-${key}.json`);
+  return join(dir, `${key}.json`);
 }
 function fromDisk(path) {
   try {
-    return JSON.parse(readFileSync(diskFile(path), 'utf8'));
+    const file = diskFile(path);
+    return file ? JSON.parse(readFileSync(file, 'utf8')) : null;
   } catch {
     return null;
   }
@@ -46,7 +50,8 @@ function compute(path) {
     title: pres.props?.title,
   };
   try {
-    writeFileSync(diskFile(path), JSON.stringify(info));
+    const file = diskFile(path);
+    if (file) writeFileSync(file, JSON.stringify(info), { mode: 0o600 });
   } catch {
     /* a missing cache only costs time */
   }

@@ -164,8 +164,9 @@ test('clicking Presenter again reuses the window; closing it leaves the main win
   const opened = [];
   context.on('page', (pg) => opened.push(pg));
   await page.click('#presenter');
-  // The second click re-opens the named window, which reloads it and picks the deck up again; once it is back
-  // (and the main window answers), a stray extra window would have been announced.
+  // The second click re-opens the named window (a reload). The page.evaluate round trip below orders the click:
+  // a new window would have fired the `page` event by now. (toHaveText('Slide 1 of 8') does not wait for the
+  // reload: the old document already shows that text.)
   await expect(p.locator('#counter')).toHaveText('Slide 1 of 8');
   await page.evaluate(() => 1);
   expect(opened).toEqual([]);
@@ -193,13 +194,15 @@ test('forged channel messages: unknown commands are ignored, valid ones work', a
   await openMain(page);
   const p = await openPresenter(page);
   await expect(p.locator('#counter')).toHaveText('Slide 1 of 8');
-  // Records every counter text the main window shows, so "the forged commands changed nothing" is proved by the
+  // Records every counter text both windows show, so "the forged commands changed nothing" is proved by the
   // history, not by waiting. BroadcastChannel delivers in order: once the valid command below has taken effect,
   // every forged message before it has been handled.
-  await page.evaluate(() => {
+  const record = () => {
     window.__counters = [document.getElementById('counter').textContent];
     new MutationObserver(() => window.__counters.push(document.getElementById('counter').textContent)).observe(document.getElementById('counter'), { childList: true, characterData: true, subtree: true });
-  });
+  };
+  await page.evaluate(record);
+  await p.evaluate(record);
   await p.evaluate(() => {
     const ch = new BroadcastChannel('interpoint-sync');
     ch.postMessage({ type: 'cmd', cmd: 'seek', index: 5 });
@@ -213,5 +216,7 @@ test('forged channel messages: unknown commands are ignored, valid ones work', a
   });
   await expect(counter(page)).toHaveText('Slide 5 of 8');
   await expect(p.locator('#counter')).toHaveText('Slide 5 of 8');
-  expect((await page.evaluate(() => window.__counters)).filter((t, i, a) => t !== a[i - 1])).toEqual(['Slide 1 of 8', 'Slide 5 of 8']);
+  const history = (pg) => pg.evaluate(() => window.__counters).then((h) => h.filter((t, i, a) => t !== a[i - 1]));
+  expect(await history(page)).toEqual(['Slide 1 of 8', 'Slide 5 of 8']);
+  expect(await history(p)).toEqual(['Slide 1 of 8', 'Slide 5 of 8']);
 });

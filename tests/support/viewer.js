@@ -55,12 +55,16 @@ export async function frozenGifSlides(page, slides) {
     await expect.poll(() => page.evaluate(() => window.interpoint.viewer.state?.index)).toBe(i);
     await settledOrAnimating(page, stage);
     const first = PNG.sync.read(await stage.screenshot()).data;
-    let changed = false;
-    for (let k = 0; k < 14 && !changed; k++) {
-      await page.waitForTimeout(23 + ((k * 47) % 61)); // the sampling interval of the measurement itself
-      changed = !PNG.sync.read(await stage.screenshot()).data.equals(first);
+    // An animating GIF changes repeatedly; a late decode or a settling layout changes once. Two changes within
+    // the sampling window (each screenshot is itself the sampling interval) count as animating.
+    let prev = first;
+    let changes = 0;
+    for (let k = 0; k < 14 && changes < 2; k++) {
+      const cur = PNG.sync.read(await stage.screenshot()).data;
+      if (!cur.equals(prev)) changes++;
+      prev = cur;
     }
-    if (!changed) frozen.push(i + 1);
+    if (changes < 2) frozen.push(i + 1);
   }
   return frozen;
 }

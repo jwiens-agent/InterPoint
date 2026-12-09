@@ -1,3 +1,6 @@
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
 
 // e2e runs against the production build (`vite preview`, port 4173). E2E_DEV=1 uses the dev
@@ -16,7 +19,12 @@ const projectArgs = argv.flatMap((a, i) => (a.startsWith('--project=') ? [a.slic
 const runName = process.env.PW_RUN_NAME || (projectArgs.length ? projectArgs.join('+') : 'all');
 process.env.PW_RUN_NAME = runName; // worker processes load this config without the CLI args: they inherit the name
 
+// Private per-run cache for tests/support/deckInfo.js (mkdtemp makes a 0700 directory); workers inherit the
+// variable, and the global teardown removes the directory.
+process.env.INTERPOINT_DECKINFO_DIR ||= mkdtempSync(join(tmpdir(), 'interpoint-deckinfo-'));
+
 export default defineConfig({
+  globalTeardown: './tests/support/globalTeardown.js',
   testDir: 'tests/e2e',
   timeout: 120000,
   // External-deck runs (INTERPOINT_TEST_DATA, the 82 MB IES deck) are serial, so two browsers never hold that

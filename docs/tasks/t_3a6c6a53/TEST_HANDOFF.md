@@ -20,8 +20,8 @@ Port 4173 must be free (a leftover `vite preview` makes `CI=1` runs fail with "a
 
 ## Test cases
 1. **AC1** (from CI logs): the last 3 consecutive `ci` runs on different PR commits are green. New step "e2e stats per project" prints `expected/unexpected/flaky/skipped` for firefox, chromium, chrome. Expect `unexpected 0, flaky 0` each. Check with `gh api "repos/jwiens-agent/InterPoint/actions/runs?branch=feat/t6-e2e-reliability"`. The PR body lists the three run URLs and SHAs.
-2. **AC2** `grep -rn "waitForTimeout" tests/`: only 4 left, each deliberate: `support/viewer.js` (sampling interval of the GIF frame sampler), `presenter.spec.js` (2.2 s negative observation: the clock must NOT advance while paused), `fixture-media.tester.spec.js` (2, tester file, untouched).
-3. **AC3**: run the full Firefox suite 3x without the variable (expect 55/5/0 each) and 3x with it plus `--workers=1 --grep-invert "large deck|speaker notes in the presenter"`. The developer's three full runs with the drive (all 60 tests incl. those two): see PR body, 60 passed / 0 failed / 0 flaky each; large-deck gap displaying 201–299 ms, converting 17–58 ms.
+2. **AC2** `grep -rn "waitForTimeout" tests/`: round 1: 3 left in e2e specs (the GIF sampler sleep is gone; 2 of the original 4 are the unchanged T4 tester calls in fixture-media.tester.spec.js). Originally: 4 left, each deliberate: `support/viewer.js` (sampling interval of the GIF frame sampler), `presenter.spec.js` (2.2 s negative observation: the clock must NOT advance while paused), `fixture-media.tester.spec.js` (2, tester file, untouched).
+3. **AC3**: run the full Firefox suite 3x without the variable (`--workers=2`, as run_ac3.sh now does) (expect 55/5/0 each) and 3x with it plus `--workers=1 --grep-invert "large deck|speaker notes in the presenter"`. The developer's three full runs with the drive (all 60 tests incl. those two): see PR body, 60 passed / 0 failed / 0 flaky each; large-deck gap displaying 201–299 ms, converting 17–58 ms.
 4. **AC4**: CI job duration ≤ 10 min (job timeout is 10).
 5. `gif.spec.js`: test "the fixture deck is detected as a GIF deck" fails if `fixture-media.pptx` is not detected. Try: temporarily make `visibleGifSlides` return `[]` → that test fails (not skip).
 6. `notes-links.spec.js`: an external deck whose notes are on every slide skips with reason "notes on every slide…"; IES (14 of 16 slides with notes) still runs.
@@ -30,7 +30,16 @@ Port 4173 must be free (a leftover `vite preview` makes `CI=1` runs fail with "a
 
 ## Edge cases
 - Drive unplugged / variable unset: external tests skip with a reason.
-- `tests/support/deckInfo.js` caches deck facts in `$TMPDIR/interpoint-deckinfo-*.json` (key: path, size, mtime); delete them to force recomputation.
+- `tests/support/deckInfo.js` caches deck facts only in `$INTERPOINT_DECKINFO_DIR` (set by the config to a fresh `interpoint-deckinfo-*` mkdtemp dir, mode 0700, files 0600; removed by globalTeardown). Without the variable: memory only. No fixed-name files in tmp.
 
 ## Memory (the Firefox crashes)
 The IES deck needs about 2 GB in Firefox's content process, ~3 GB total with node. On a 3 GB sandbox that is on the edge. The test side was lowered (deck parsed once and cached on disk, parity passes in separate contexts, serial runs when the variable is set), not the product. In my sandbox (3 GB cgroup) one run in the middle of the work still crashed ("Target crashed") before the context-per-pass change; after it, 3/3 full runs passed.
+
+## Round 1 (fix)
+Items to verify:
+1. `presenter.spec.js` "forged channel messages": the presenter page now records its own counter history; both windows must show exactly `['Slide 1 of 8', 'Slide 5 of 8']`. To see it fail: temporarily make `presenter.js` accept the forged `{type:'state', index: 99}` (local mutation, not committed).
+2. deckInfo disk cache is private and per-run: `playwright.config.js` sets `INTERPOINT_DECKINFO_DIR` (mkdtemp, 0700), files are 0600, `tests/support/globalTeardown.js` removes the dir. While a run is going: `ls -ld $TMPDIR/interpoint-deckinfo-*` shows `drwx------`; after: nothing matches `interpoint-deckinfo*` in tmp.
+3. Developer's runs at this head (Firefox, this machine): without drive `55 passed, 5 skipped` (2.3m); with `INTERPOINT_TEST_DATA="/Volumes/Samsung USB/hermes/data/InterPoint"` (workers=1 from config): `60 passed (5.3m)`, large deck line "worst frame gap converting 17 ms, displaying 305 ms". No `interpoint-deckinfo*` left in tmp after either run.
+4. `frozenGifSlides` needs two screenshot changes in the window (no sleep); presenter-reuse comment corrected; `run_ac3.sh` no-drive loop uses `--workers=2`.
+5. AC1: the PR body lists every qualifying CI run with its stats line.
+Unit suite: `npm test` → 66 passed (9 files). Lint, build clean.
