@@ -19,6 +19,7 @@
   "devDependencies": {
     "@playwright/test": "^1.65.2",
     "eslint": "9.36.0",
+    "fake-indexeddb": "^6.2.9",
     "pixelmatch": "^7.1.0",
     "pngjs": "^7.0.0",
     "prettier": "3.6.2",
@@ -27,5 +28,8 @@
   },
   "engines": {
     "node": ">=22.12"
+  },
+  "dependencies": {
+    "idb": "^8.0.4"
   }
 }
