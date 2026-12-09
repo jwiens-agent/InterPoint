@@ -1,0 +1,6 @@
+animation.pptx: media=2 {"audio/wav":1,"image/svg+xml":1} cssIds=0 cssData=[] hatch=0
+drawing.pptx: media=1 {"image/png":1} cssIds=0 cssData=[] hatch=0
+fixture-media.pptx: media=4 {"image/gif":1,"image/png":2,"audio/wav":1} cssIds=0 cssData=[] hatch=0
+objects.pptx: media=8 {"image/png":4,"image/svg+xml":3,"audio/wav":1} cssIds=0 cssData=[] hatch=0
+sample.pptx: media=1 {"image/jpeg":1} cssIds=0 cssData=[] hatch=0
+text.pptx: media=0 {} cssIds=0 cssData=[] hatch=1

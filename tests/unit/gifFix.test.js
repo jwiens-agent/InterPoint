@@ -41,3 +41,22 @@ describe('unfreezeGifs', () => {
     expect(out).toContain('id="b-c1"');
   });
 });
+
+describe('unfreezeGifs with GIF placeholders (opt-in, T9)', () => {
+  const ID = '0b9c7a1e-3d4f-4a5b-8c6d-7e8f9a0b1c2d';
+  const OTHER = '1b9c7a1e-3d4f-4a5b-8c6d-7e8f9a0b1c2d';
+  const ph = (id = ID) => pic().replace(GIF, `ipmedia:${id}`);
+  it('rewrites a placeholder that is listed as a GIF, like the data: form', () => {
+    const out = unfreezeGifs(ph(), { gifMediaIds: new Set([ID]) });
+    expect(out).not.toContain('<pattern');
+    expect(out).toBe(unfreezeGifs(pic()).replace(GIF, `ipmedia:${ID}`));
+  });
+  it('leaves placeholders alone without the option, with an empty set, or for non-GIF ids', () => {
+    expect(unfreezeGifs(ph())).toBe(ph());
+    expect(unfreezeGifs(ph(), { gifMediaIds: new Set() })).toBe(ph());
+    expect(unfreezeGifs(ph(), { gifMediaIds: new Set([OTHER]) })).toBe(ph());
+  });
+  it('still rewrites data: GIFs when the option is given', () => {
+    expect(unfreezeGifs(pic(), { gifMediaIds: new Set([ID]) })).toBe(unfreezeGifs(pic()));
+  });
+});

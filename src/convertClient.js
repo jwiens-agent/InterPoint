@@ -29,5 +29,6 @@ export function convertInWorker(bytes, options = { mode: 'deck' }, kind = 'conve
   });
 }
 
-/** Phase 2 path: slide HTML + css + player data (assemble with src/assembler.js). */
+/** Phase 2 path: slide HTML + css + player data (assemble with src/assembler.js).
+ *  options.media = 'separate' also returns {media: [{id, mime, bytes: ArrayBuffer}], mediaIds, cssMediaIds} (PLAN T9). */
 export const renderInWorker = (bytes, options = {}) => convertInWorker(bytes, options, 'render');
