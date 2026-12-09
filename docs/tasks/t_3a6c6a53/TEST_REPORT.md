@@ -39,3 +39,26 @@ My push adds a run on the final head (see the verdict). Per the coordinator note
 
 - With the default worker count, my 10-core / 3 GB sandbox ran 5 Firefox workers at once and 10 tests failed (timeouts, e.g. animation.pptx parity 43 s, notes-links 59 s). The same files pass with `--workers=2` (CI's value). That is memory pressure in the sandbox, not a test fault, but the OWNER_GUIDE could tell small machines to pass `--workers=2`.
 - The handoff did not mention that the full suite without a drive takes about 2.3 min with 2 workers and about 5 min with the drive at 1 worker, which exceeds a 10 min tool limit if the three runs are chained.
+
+# Round 1 (head 8a60388): verdict FAIL (AC3 no-drive run 2 red)
+
+| Case | Result |
+|---|---|
+| Item 1: presenter-side counter history asserted. Temporary local mutation (not committed, reverted): removed the range check in `src/presenter.js` `state` handler, rebuilt, ran `-g "forged channel"`. | PASS. Test fails at presenter.spec.js:221 with history `['Slide 1 of 8','Slide 100 of 8','Slide 5 of 8']`; unmutated it passes. |
+| Item 2: config makes 0700 `interpoint-deckinfo-*` dir; files 0600; teardown removes dir; memory-only without the variable (new `tests/unit/t6-round1.tester.test.js`, 4 cases) | PASS (4/4). No new `interpoint-deckinfo*` entry in /tmp or $HOME/tmp after the e2e runs (only stale files from the earlier round's code remain). |
+| Item 3: three qualifying AC1 runs (48205250360 da5e400, 48216003279 4720b79, 48219570716 8a60388), all `success`; logs show firefox 55/0 unexpected/0 flaky/5 skipped, chromium 55/0/0/5, chrome 1/0/0/0 in each | PASS (PR body matches) |
+| Items 4-6 | not changed in behaviour; run_ac3.sh has `--workers=2`. |
+| AC3 no drive, `--workers=2` x3 | **FAIL**: run1 55 passed, run2 **1 failed** (54 passed), run3 55 passed |
+| AC3 with drive, `--workers=1 --grep-invert ...` x3 | PASS: 57 passed each (5.1, 5.1, 5.0 min) |
+| lint, `npm test`, build | PASS (run before my test was added: clean; vitest incl. my 4 new cases) |
+
+## Failure
+`tests/e2e/viewer.spec.js:154 state messages from another deck (wrong token) are ignored` (firefox):
+```
+Test timeout of 120000ms exceeded.
+Error: page.evaluate: Test timeout of 120000ms exceeded.
+> 167 | expect(await page.evaluate(() => window.__handled)).toBe(true);
+```
+Reproduction: `env -u INTERPOINT_TEST_DATA npx playwright test --project=firefox --workers=2 -g "wrong token" --repeat-each=40 --timeout=20000` gives 4 timeouts in 40 (about 10%). The `__handled` promise only resolves if a `message` event with `token === 'stale'` reaches the main window; sometimes it never does, so the test hangs (the old `waitForTimeout(200)` version could not hang). This guard was added in da5e400 (T6 sleep replacement), not changed in round 1. Likely the forged `parent.postMessage` is sent from a frame that is replaced or not yet the live viewer frame (frameLocator evaluate retried), so the message is lost; the test needs to wait for the viewer frame to be loaded/stable (or resend until handled) before forging, with state not sleeps.
+
+CI did not catch it (3 green runs), so AC1 passes, but AC3 (3 consecutive local green runs without the drive) does not.
