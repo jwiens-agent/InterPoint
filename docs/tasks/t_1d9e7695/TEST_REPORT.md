@@ -23,3 +23,18 @@ All `npm run` names in the README (dev, build, preview, lint, format, e2e, e2e:f
 Handoff step 4 ("one worker") omits that `--workers=2` must be dropped there; it matches the README defect above.
 
 Verdict: FAIL on AC1 (one README step does not work as written).
+
+## Round 2 (head 02eb9eb): re-test after the --workers fix
+
+Fresh clone of docs/t7-readme in the sandbox home, followed README as written.
+
+| Step | Result |
+|---|---|
+| `npm ci`, `npx playwright install firefox chromium` | PASS |
+| `npm test` | PASS, 70 passed |
+| `npm run e2e:firefox -- --workers=2 --grep-invert "large deck\|speaker notes in the presenter"`, variable unset | PASS, 53 passed, 4 skipped |
+| Same without `--workers`, `INTERPOINT_TEST_DATA` set | PASS, 57 passed (`[test-data]` line printed) |
+| README says `--workers=2` only without the variable | PASS (README.md line 46) |
+| AC2: every `npm run` name exists in package.json; `grep -c "Playwright (Chromium" README.md` is 0 | PASS |
+
+Full suite: `npm test` 70 passed. No CI expected (docs-only), none run. All acceptance criteria covered by the steps above. Not run: `npm run bench`, `npm run fixtures`, Chrome guard (no Google Chrome in the sandbox).
